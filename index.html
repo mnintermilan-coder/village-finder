@@ -113,7 +113,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 10</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 11</p>
 </div>
 
 <div id="start">
@@ -247,7 +247,7 @@ function startGPS(){
     {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
 }
 function applySpot(){
-  const x=spot();S.center=null;S.places=[];S.sel=null;
+  const x=spot();S.center=null;S.places=[];S.sel=null;retryN=0;S.netErr='';
   if(x)setPos(x[2],x[3],x[4],5);else if(S.real)setPos(...S.real);else{S.lat=null;status()}
 }
 function setPos(lat,lon,alt,acc){
@@ -257,7 +257,7 @@ function setPos(lat,lon,alt,acc){
 
 /* ---------- places ---------- */
 const EP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
-let epStart=0,retryT=null,retryN=0;
+let epStart=0,retryT=null,retryN=0,job=null;
 // saved areas: up to 8, newest first; older single-area saves are converted
 function loadAreas(){
   try{
@@ -270,7 +270,7 @@ function saveArea(o){
   try{const a=loadAreas().filter(c=>!(dist(c.lat,c.lon,o.lat,o.lon)/1000+c.r<=o.r));a.unshift(o);localStorage.setItem('vf-areas',JSON.stringify(a.slice(0,8)))}catch(e){}
 }
 const covering=(lat,lon,r)=>loadAreas().find(c=>dist(lat,lon,c.lat,c.lon)/1000+r<=c.r+.5);
-async function fetchPlaces(lat,lon,r){
+async function fetchPlaces(lat,lon,r,outer){
   // a bounding box with the indexed "place" key is far faster than a radius search in dense cities
   const dla=r/111.32,dlo=r/(111.32*Math.cos(rad(lat)));
   const bb=[lat-dla,lon-dlo,lat+dla,lon+dlo].map(v=>v.toFixed(4)).join(',');
@@ -278,8 +278,10 @@ async function fetchPlaces(lat,lon,r){
   let last;S.why=[];
   for(let k=0;k<EP.length;k++){
     const u=EP[(epStart+k)%EP.length];
+    if(outer.aborted)throw new Error('cancelled');
     try{
-      const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),35000);
+      const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),25000);
+      outer.addEventListener('abort',()=>ctl.abort());
       const res=await fetch(u+'?data='+encodeURIComponent(q),{signal:ctl.signal});
       clearTimeout(t);
       if(!res.ok)throw new Error('HTTP '+res.status);
@@ -289,26 +291,31 @@ async function fetchPlaces(lat,lon,r){
       if(j.remark&&/error/i.test(j.remark))throw new Error('ran out of time');
       epStart=(epStart+k)%EP.length;
       return j.elements.filter(e=>e.tags&&e.tags.name&&TYPE[e.tags.place]&&dist(lat,lon,e.lat,e.lon)<=r*1000).map(e=>({id:e.id,lat:e.lat,lon:e.lon,name:e.tags.name,en:e.tags['name:en']&&e.tags['name:en']!==e.tags.name?e.tags['name:en']:'',type:e.tags.place,ele:parseFloat(e.tags.ele)||null,pop:parseInt(e.tags.population)||null}));
-    }catch(e){last=e;S.why.push(u.split('/')[2]+': '+(e.name==='AbortError'?'no answer in 35 s':e.message==='Load failed'||e.message==='Failed to fetch'?'blocked or unreachable':e.message))}
+    }catch(e){if(outer.aborted)throw new Error('cancelled');last=e;S.why.push(u.split('/')[2]+': '+(e.name==='AbortError'?'no answer in 25 s':e.message==='Load failed'||e.message==='Failed to fetch'?'blocked or unreachable':e.message))}
   }
   throw last||new Error('no server');
 }
 async function usePlaces(force,r){
-  if(S.lat==null||S.loading)return;
+  if(S.lat==null)return;
   r=r||cfg.rad;
   const c=covering(S.lat,S.lon,r);
   if(!force&&c){S.places=c.places;S.center=[c.lat,c.lon,c.r];S.fetchedAt=c.t;S.src='saved';S.netErr='';status();return}
   if(!force&&S.center&&S.src==='live'&&dist(S.lat,S.lon,S.center[0],S.center[1])<Math.min(2000,r*250)&&S.center[2]>=r)return;
   clearTimeout(retryT);
+  if(S.loading&&S.loadAt&&dist(S.lat,S.lon,S.loadAt[0],S.loadAt[1])<1000&&!force)return;
+  if(job)job.abort();
+  const my=job=new AbortController();
   S.loading=true;status();
-  const la=S.lat,lo=S.lon;
+  const la=S.lat,lo=S.lon;S.loadAt=[la,lo];
   try{
-    const p=await fetchPlaces(la,lo,r);
+    const p=await fetchPlaces(la,lo,r,my.signal);
+    if(my!==job)return;
     S.loading=false;
     if(S.lat==null||dist(S.lat,S.lon,la,lo)>1000)return usePlaces();
     S.places=p;S.center=[la,lo,r];S.fetchedAt=Date.now();S.src='live';S.netErr='';retryN=0;
     saveArea({v:2,lat:la,lon:lo,r,places:p,t:Date.now()});
   }catch(e){
+    if(my!==job)return;
     S.loading=false;
     if(S.lat==null||dist(S.lat,S.lon,la,lo)>1000)return usePlaces();
     const off=navigator.onLine===false;
