@@ -57,6 +57,8 @@ a{color:inherit}
 .list a{display:flex;justify-content:space-between;gap:10px;padding:12px 4px;border-bottom:1px solid rgba(255,255,255,.1);text-decoration:none}
 .list a span:last-child{opacity:.75;white-space:nowrap;font-size:14px}
 label.set{display:block;margin:18px 0 6px;font-weight:600}
+.sel{width:100%;min-height:48px;font:inherit;font-size:16px;border-radius:12px;padding:0 12px;background:#1f2b26;color:var(--snow);border:1px solid rgba(255,255,255,.2)}
+#status span.sim{background:#5a3d0c}
 input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px}
 .chk input{width:22px;height:22px;accent-color:var(--amber)}
@@ -88,6 +90,9 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 <div class="sheet" id="listSheet"><button class="x" data-close aria-label="Close">×</button><h3>Places around you</h3><p class="note" id="listNote"></p><div class="list" id="list"></div></div>
 
 <div class="sheet" id="setSheet"><button class="x" data-close aria-label="Close">×</button><h3>Settings</h3>
+  <label class="set" for="sLoc">Where am I?</label>
+  <select id="sLoc" class="sel"></select>
+  <p class="note">Not in the mountains? Pick a hill station and turn your phone: you'll see the villages around that spot, in the direction you point.</p>
   <label class="set" for="rRad">Search distance: <span id="vRad"></span> km</label>
   <input type="range" id="rRad" min="3" max="40" step="1">
   <label class="set" for="rFov">Camera view width: <span id="vFov"></span>°</label>
@@ -97,6 +102,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <input type="range" id="rOff" min="-30" max="30" step="1">
   <p class="note">Point at a place you know. If its tag is off to one side, nudge this until it lines up.</p>
   <label class="chk"><input type="checkbox" id="cHam"> Show hamlets (very small places)</label>
+  <label class="chk"><input type="checkbox" id="cCity"> Show city areas and neighbourhoods</label>
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
@@ -129,6 +135,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
       <li>The place under the amber line is the one you are looking at.</li>
     </ol>
     <button class="btn pri" id="go">Start</button>
+    <label class="set" for="sLoc0" style="margin-top:18px">Not in the mountains right now?</label>
+    <select id="sLoc0" class="sel"></select>
     <div id="err"></div>
   </div>
 </div>
@@ -137,7 +145,20 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 {
 const $=id=>document.getElementById(id);
 const S={lat:null,lon:null,alt:null,acc:null,heading:null,manual:false,places:[],sel:null,fetchedAt:null,loading:false,error:'',compassOK:false};
-const DEF={rad:15,fov:50,off:0,ham:true,far:true};
+const DEF={rad:15,fov:50,off:0,ham:true,far:true,city:false,sim:''};
+const SPOTS=[
+ ['','Use my real GPS location'],
+ ['manali','Manali, Himachal',32.2432,77.1892,2050],
+ ['shimla','Shimla (The Ridge), Himachal',31.1048,77.1734,2205],
+ ['mcleod','McLeod Ganj, Dharamshala',32.2426,76.3213,2082],
+ ['kasol','Kasol, Parvati Valley',32.0100,77.3150,1580],
+ ['mussoorie','Mussoorie (Gun Hill), Uttarakhand',30.4598,78.0664,2024],
+ ['nainital','Nainital (Snow View), Uttarakhand',29.3919,79.4542,2270],
+ ['auli','Auli, Uttarakhand',30.5283,79.5672,2800],
+ ['darjeeling','Darjeeling (Observatory Hill)',27.0410,88.2663,2134],
+ ['munnar','Munnar, Kerala',10.0889,77.0595,1532],
+ ['ooty','Ooty (Doddabetta), Tamil Nadu',11.4022,76.7362,2637]];
+const spot=()=>SPOTS.find(x=>x[0]===cfg.sim&&x[0]);
 let cfg=DEF;
 try{cfg=Object.assign({},DEF,JSON.parse(localStorage.getItem('vf-cfg')||'{}'))}catch(e){}
 const saveCfg=()=>{try{localStorage.setItem('vf-cfg',JSON.stringify(cfg))}catch(e){}};
@@ -151,7 +172,8 @@ const km=m=>m<1000?Math.round(m/10)*10+' m':(m<10000?(m/1000).toFixed(1):Math.ro
 const DIRS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
 const dir=b=>DIRS[Math.round(b/22.5)%16];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TYPE={city:'City',town:'Town',village:'Village',hamlet:'Hamlet'};
+const TYPE={city:'City',town:'Town',village:'Village',hamlet:'Hamlet',suburb:'City area',neighbourhood:'Neighbourhood',quarter:'Neighbourhood'};
+const CITYT={suburb:1,neighbourhood:1,quarter:1};
 const gmaps=p=>'https://www.google.com/maps/search/?api=1&query='+p.lat+','+p.lon;
 const gdir=p=>'https://www.google.com/maps/dir/?api=1&destination='+p.lat+','+p.lon;
 
@@ -209,10 +231,15 @@ window.addEventListener('pointerup',()=>drag=null);
 /* ---------- GPS ---------- */
 function startGPS(){
   if(demo){setPos(46.5405,12.1357,1224,10);return}
-  if(!navigator.geolocation){S.error='This browser has no GPS access.';status();return}
-  navigator.geolocation.watchPosition(p=>setPos(p.coords.latitude,p.coords.longitude,p.coords.altitude,p.coords.accuracy),
-    e=>{S.error=e.code===1?'Location access was refused. Allow it in your browser settings.':'Waiting for GPS…';status()},
+  if(spot())applySpot();
+  if(!navigator.geolocation){if(!spot())S.error='This browser has no GPS access.';status();return}
+  navigator.geolocation.watchPosition(p=>{S.real=[p.coords.latitude,p.coords.longitude,p.coords.altitude,p.coords.accuracy];if(!spot())setPos(...S.real)},
+    e=>{if(spot())return;S.error=e.code===1?'Location access was refused. Allow it in your browser settings.':'Waiting for GPS…';status()},
     {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+}
+function applySpot(){
+  const x=spot();S.center=null;S.places=[];S.sel=null;
+  if(x)setPos(x[2],x[3],x[4],5);else if(S.real)setPos(...S.real);else{S.lat=null;status()}
 }
 function setPos(lat,lon,alt,acc){
   S.lat=lat;S.lon=lon;S.alt=alt;S.acc=acc;S.error='';
@@ -221,10 +248,10 @@ function setPos(lat,lon,alt,acc){
 
 /* ---------- places ---------- */
 const EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-function loadCache(){try{return JSON.parse(localStorage.getItem('vf-area')||'null')}catch(e){return null}}
+function loadCache(){try{const c=JSON.parse(localStorage.getItem('vf-area')||'null');return c&&c.v===2?c:null}catch(e){return null}}
 function saveCache(o){try{localStorage.setItem('vf-area',JSON.stringify(o))}catch(e){}}
 async function fetchPlaces(lat,lon,r){
-  const q=`[out:json][timeout:25];node(around:${Math.round(r*1000)},${lat.toFixed(5)},${lon.toFixed(5)})[place~"^(city|town|village|hamlet)$"][name];out body;`;
+  const q=`[out:json][timeout:25];node(around:${Math.round(r*1000)},${lat.toFixed(5)},${lon.toFixed(5)})[place~"^(city|town|village|hamlet|suburb|neighbourhood|quarter)$"][name];out body;`;
   let last;
   for(const u of EP){
     try{
@@ -246,9 +273,11 @@ async function usePlaces(force,r){
   if(!force&&S.center&&dist(S.lat,S.lon,S.center[0],S.center[1])<Math.min(2000,r*250)&&S.center[2]>=r)return;
   S.loading=true;status();
   try{
-    const p=await fetchPlaces(S.lat,S.lon,r);
+    const la=S.lat,lo=S.lon;
+    const p=await fetchPlaces(la,lo,r);
+    if(S.lat==null||dist(S.lat,S.lon,la,lo)>1000){S.loading=false;return usePlaces()}
     S.places=p;S.center=[S.lat,S.lon,r];S.fetchedAt=Date.now();S.src='live';
-    if(!c||force||r>=c.r||dist(S.lat,S.lon,c.lat,c.lon)/1000+r>c.r)saveCache({lat:S.lat,lon:S.lon,r,places:p,t:Date.now()});
+    if(!c||force||r>=c.r||dist(S.lat,S.lon,c.lat,c.lon)/1000+r>c.r)saveCache({v:2,lat:S.lat,lon:S.lon,r,places:p,t:Date.now()});
     S.netErr='';
   }catch(e){
     S.netErr='No internet: could not load place names.';
@@ -260,9 +289,11 @@ async function usePlaces(force,r){
 /* ---------- status pills ---------- */
 function status(){
   const a=[];
-  if(S.error)a.push(['warn',S.error]);
+  const sp=spot();
+  if(sp)a.push(['sim','Pretending: '+sp[1].split(',')[0]]);
+  if(S.error&&!sp)a.push(['warn',S.error]);
   else if(S.lat==null)a.push(['','Finding your location…']);
-  else if(S.acc>150)a.push(['warn','GPS rough: ±'+Math.round(S.acc)+' m']);
+  else if(!sp&&S.acc>150)a.push(['warn','GPS rough: ±'+Math.round(S.acc)+' m']);
   if(S.manual)a.push(['warn','No compass: drag to turn']);
   if(!$('video').srcObject&&$('start').style.display==='none')a.push(['warn','No camera: names still work']);
   if(S.loading)a.push(['','Loading place names…']);
@@ -275,7 +306,7 @@ function status(){
 const els=new Map();
 function visible(){
   if(S.lat==null)return[];
-  return S.places.filter(p=>cfg.ham||p.type!=='hamlet').map(p=>{
+  return S.places.filter(p=>(cfg.ham||p.type!=='hamlet')&&(cfg.city||!CITYT[p.type])).map(p=>{
     const d=dist(S.lat,S.lon,p.lat,p.lon);
     return Object.assign(p,{d,b:bearing(S.lat,S.lon,p.lat,p.lon)});
   }).filter(p=>p.d<=cfg.rad*1000&&p.d>60);
@@ -363,7 +394,8 @@ function syncSet(){
   $('rRad').value=cfg.rad;$('vRad').textContent=cfg.rad;
   $('rFov').value=cfg.fov;$('vFov').textContent=cfg.fov;
   $('rOff').value=cfg.off;$('vOff').textContent=(cfg.off>0?'+':'')+cfg.off;
-  $('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;
+  $('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
+  $('sLoc').value=cfg.sim;$('sLoc0').value=cfg.sim;
 }
 $('bSet').onclick=()=>{syncSet();openSheet('setSheet')};
 $('rRad').oninput=e=>{cfg.rad=+e.target.value;syncSet();saveCfg()};
@@ -371,6 +403,12 @@ $('rRad').onchange=()=>usePlaces();
 $('rFov').oninput=e=>{cfg.fov=+e.target.value;syncSet();saveCfg();lastTape=-999};
 $('rOff').oninput=e=>{cfg.off=+e.target.value;syncSet();saveCfg()};
 $('cHam').onchange=e=>{cfg.ham=e.target.checked;saveCfg()};
+$('cCity').onchange=e=>{cfg.city=e.target.checked;saveCfg()};
+for(const id of ['sLoc','sLoc0']){
+  $(id).innerHTML=SPOTS.map(x=>`<option value="${x[0]}">${esc(x[1])}</option>`).join('');
+  $(id).value=cfg.sim;
+  $(id).onchange=e=>{cfg.sim=e.target.value;saveCfg();syncSet();if($('start').style.display==='none')applySpot()};
+}
 $('cFar').onchange=e=>{cfg.far=e.target.checked;saveCfg()};
 $('bSave').onclick=async()=>{
   if(S.lat==null){$('saveNote').textContent='Wait for your location first.';return}
