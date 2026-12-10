@@ -21,13 +21,13 @@ a{color:inherit}
 #video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:linear-gradient(#5b7d8f,#a7b9a0 60%,#4d5e3f)}
 #layer{position:fixed;inset:0;overflow:hidden;touch-action:none}
 .tag{position:absolute;left:0;top:0;will-change:transform;pointer-events:auto}
-.tag .pill{background:var(--mist);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:5px 10px;white-space:nowrap;transform:translateX(-50%);display:inline-block;position:relative}
-.tag b{display:block;font-size:15px;font-weight:700}
-.tag small{font-size:12px;opacity:.85}
+.tag .pill{background:rgba(16,32,26,.86);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.25);border-radius:9px;padding:5px 10px;line-height:20px;white-space:nowrap;transform:translateX(-50%);display:inline-block;position:relative}
+.tag b{font-size:15px;font-weight:700}
+.tag small{font-size:12px;opacity:.8;margin-left:7px}
 .tag .stem{position:absolute;left:50%;width:1px;background:rgba(255,255,255,.55);top:100%}
 .tag .stem::after{content:"";position:absolute;bottom:-4px;left:-4px;width:9px;height:9px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
 .tag.hamlet b{font-size:13px;font-weight:600}
-.tag.town b,.tag.city b{font-size:18px}
+.tag.town b,.tag.city b{font-size:17px}
 .tag.on .pill{background:var(--amber);color:#1b1206;border-color:#fff}
 .tag.on .stem{background:var(--amber)}
 #tape{position:fixed;top:0;left:0;right:0;height:calc(52px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);background:linear-gradient(rgba(0,0,0,.65),rgba(0,0,0,0));overflow:hidden;pointer-events:none}
@@ -95,6 +95,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <p class="note">Not in the mountains? Pick a hill station and turn your phone: you'll see the villages around that spot, in the direction you point.</p>
   <label class="set" for="rRad">Search distance: <span id="vRad"></span> km</label>
   <input type="range" id="rRad" min="3" max="40" step="1">
+  <label class="set" for="rMax">Names on screen at once: <span id="vMax"></span></label>
+  <input type="range" id="rMax" min="3" max="20" step="1">
   <label class="set" for="rFov">Camera view width: <span id="vFov"></span>°</label>
   <input type="range" id="rFov" min="30" max="90" step="1">
   <p class="note">If tags drift from where the villages really are as you turn, adjust this until they stay in place.</p>
@@ -106,7 +108,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 4</p>
 </div>
 
 <div id="start">
@@ -145,7 +147,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 {
 const $=id=>document.getElementById(id);
 const S={lat:null,lon:null,alt:null,acc:null,heading:null,manual:false,places:[],sel:null,fetchedAt:null,loading:false,error:'',compassOK:false};
-const DEF={rad:15,fov:50,off:0,ham:true,far:true,city:false,sim:''};
+const DEF={rad:15,fov:50,off:0,ham:true,far:true,city:false,sim:'',max:7};
 const SPOTS=[
  ['','Use my real GPS location'],
  ['manali','Manali, Himachal',32.2432,77.1892,2050],
@@ -336,23 +338,27 @@ function loop(){
   let tgt=null,best=1e9;
   for(const p of inView){const s=Math.abs(diff(p.b,h))+p.d/4000;if(Math.abs(diff(p.b,h))<6&&s<best){best=s;tgt=p}}
   const shown=S.sel&&ps.find(p=>p.id===S.sel)||tgt;
-  // stack: nearest lowest; avoid overlaps
-  const base=H*.66,top=H*.2,placed=[],seen=new Set();
-  for(const p of inView){
+  // declutter: most important places first (towns, then nearest to the centre line), at most cfg.max
+  const RANK={city:0,town:1,village:2,suburb:2,hamlet:4,neighbourhood:4,quarter:4};
+  const order=inView.map(p=>({p,s:(p===shown?-99:0)+(RANK[p.type]??3)*5+Math.abs(diff(p.b,h))*.5+p.d/1500})).sort((a,b)=>a.s-b.s).map(o=>o.p);
+  const base=H*.64,top=Math.max(H*.2,130),placed=[],seen=new Set(),hh=36;
+  for(const p of order){
+    if(seen.size>=cfg.max)break;
     const x=W/2+diff(p.b,h)*pxd;
     let el=els.get(p.id);
     if(!el){el=document.createElement('div');el.className='tag '+p.type;el.innerHTML=`<div class="pill"><b>${esc(p.name)}</b><small></small><div class="stem"></div></div>`;el.onclick=()=>{S.sel=S.sel===p.id?null:p.id;card(true)};$('layer').append(el);els.set(p.id,el);el._w=0}
+    el.querySelector('small').textContent=km(p.d);
     if(!el._w||frame%60===0)el._w=el.firstChild.offsetWidth||90;
-    const w=el._w+8,hh=46;
-    const nominal=base-(Math.min(p.d,cfg.rad*1000)/(cfg.rad*1000))*(base-top)*.6;
-    let y=nominal;
-    for(let i=0;i<20;i++){const hit=placed.find(q=>Math.abs(q.x-x)<(q.w+w)/2&&Math.abs(q.y-y)<hh);if(!hit)break;y=hit.y-hh}
-    y=Math.max(top-40,y);
+    const w=el._w+6;
+    let y=base-(Math.min(p.d,cfg.rad*1000)/(cfg.rad*1000))*(base-top)*.7,ok=false;
+    for(let i=0;i<12;i++){const hit=placed.find(q=>Math.abs(q.x-x)<(q.w+w)/2&&Math.abs(q.y-y)<hh);if(!hit){ok=true;break}y=hit.y-hh}
+    if(!ok||y<top-20){if(p!==shown)continue;y=Math.max(top-20,y)}
     placed.push({x,y,w});seen.add(p.id);
     el.style.transform=`translate(${x}px,${y}px)`;
-    el.querySelector('small').textContent=km(p.d)+(p.ele?' · '+Math.round(p.ele)+' m':'');
-    el.querySelector('.stem').style.height=Math.max(10,base+40-y-30)+'px';
+    el.style.zIndex=Math.round(y);
+    el.querySelector('.stem').style.height=Math.max(8,base+30-y-hh+6)+'px';
     el.classList.toggle('on',p===shown);
+    el.hidden=false;
   }
   for(const [id,el] of els)if(!seen.has(id)){el.remove();els.delete(id)}
   if(frame++%10===0)card();
@@ -392,7 +398,7 @@ $('bList').onclick=()=>{
   openSheet('listSheet');
 };
 function syncSet(){
-  $('rRad').value=cfg.rad;$('vRad').textContent=cfg.rad;
+  $('rMax').value=cfg.max;$('vMax').textContent=cfg.max;$('rRad').value=cfg.rad;$('vRad').textContent=cfg.rad;
   $('rFov').value=cfg.fov;$('vFov').textContent=cfg.fov;
   $('rOff').value=cfg.off;$('vOff').textContent=(cfg.off>0?'+':'')+cfg.off;
   $('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
@@ -400,6 +406,7 @@ function syncSet(){
 }
 $('bSet').onclick=()=>{syncSet();openSheet('setSheet')};
 $('rRad').oninput=e=>{cfg.rad=+e.target.value;syncSet();saveCfg()};
+$('rMax').oninput=e=>{cfg.max=+e.target.value;syncSet();saveCfg()};
 $('rRad').onchange=()=>usePlaces();
 $('rFov').oninput=e=>{cfg.fov=+e.target.value;syncSet();saveCfg();lastTape=-999};
 $('rOff').oninput=e=>{cfg.off=+e.target.value;syncSet();saveCfg()};
