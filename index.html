@@ -113,7 +113,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 6</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 7</p>
 </div>
 
 <div id="start">
@@ -271,19 +271,19 @@ function saveArea(o){
 const covering=(lat,lon,r)=>loadAreas().find(c=>dist(lat,lon,c.lat,c.lon)/1000+r<=c.r+.5);
 async function fetchPlaces(lat,lon,r){
   const q=`[out:json][timeout:25];node(around:${Math.round(r*1000)},${lat.toFixed(5)},${lon.toFixed(5)})[place~"^(city|town|village|hamlet|suburb|neighbourhood|quarter)$"][name];out body;`;
-  let last;
+  let last;S.why=[];
   for(let k=0;k<EP.length;k++){
     const u=EP[(epStart+k)%EP.length];
     try{
-      const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),20000);
-      const res=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});
+      const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),35000);
+      const res=await fetch(u+'?data='+encodeURIComponent(q),{signal:ctl.signal});
       clearTimeout(t);
       if(!res.ok)throw new Error('HTTP '+res.status);
       const j=await res.json();
       if(!j||!Array.isArray(j.elements))throw new Error('bad reply');
       epStart=(epStart+k)%EP.length;
       return j.elements.filter(e=>e.tags&&e.tags.name).map(e=>({id:e.id,lat:e.lat,lon:e.lon,name:e.tags.name,en:e.tags['name:en']&&e.tags['name:en']!==e.tags.name?e.tags['name:en']:'',type:e.tags.place,ele:parseFloat(e.tags.ele)||null,pop:parseInt(e.tags.population)||null}));
-    }catch(e){last=e}
+    }catch(e){last=e;S.why.push(u.split('/')[2]+': '+(e.name==='AbortError'?'no answer in 35 s':e.message==='Load failed'||e.message==='Failed to fetch'?'blocked or unreachable':e.message))}
   }
   throw last||new Error('no server');
 }
@@ -398,7 +398,7 @@ function card(force){
   if(!p){
     const near=ps.length?ps.reduce((a,b)=>Math.abs(diff(a.b,h))<Math.abs(diff(b.b,h))?a:b):null;
     html=S.lat==null?`<div class="meta">Waiting for your location…</div>`:
-      !ps.length?`<div class="meta">${S.loading?'Loading place names…':'No villages found within '+cfg.rad+' km. Try a larger search distance in Settings.'}</div>`:
+      !ps.length?`<div class="meta">${S.loading?'Loading place names… this can take up to a minute.':S.netErr?esc(S.netErr)+(S.why&&S.why.length?'<div class="alt">'+S.why.map(esc).join('<br>')+'</div>':''):'No villages found within '+cfg.rad+' km. Try a larger search distance in Settings.'}</div>`:
       `<div class="meta">Nothing straight ahead. Nearest in this direction: <b>${esc(near.name)}</b>, turn ${diff(near.b,h)>0?'right':'left'} ${Math.round(Math.abs(diff(near.b,h)))}°.</div>`;
   }else{
     const dh=p.ele&&S.alt!=null?Math.round(p.ele-S.alt):null;
