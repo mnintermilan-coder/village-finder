@@ -113,7 +113,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 7</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 8</p>
 </div>
 
 <div id="start">
@@ -239,6 +239,7 @@ window.addEventListener('pointerup',()=>drag=null);
 /* ---------- GPS ---------- */
 function startGPS(){
   if(demo){setPos(46.5405,12.1357,1224,10);return}
+  setTimeout(()=>{if(S.lat==null&&!spot()&&!S.error){S.error='Still no location. Open this page in Safari or Chrome (not inside another app) and allow Location.';status()}},15000);
   if(spot())applySpot();
   if(!navigator.geolocation){if(!spot())S.error='This browser has no GPS access.';status();return}
   navigator.geolocation.watchPosition(p=>{S.real=[p.coords.latitude,p.coords.longitude,p.coords.altitude,p.coords.accuracy];if(!spot())setPos(...S.real)},
