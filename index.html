@@ -113,7 +113,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 9</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 10</p>
 </div>
 
 <div id="start">
@@ -271,7 +271,10 @@ function saveArea(o){
 }
 const covering=(lat,lon,r)=>loadAreas().find(c=>dist(lat,lon,c.lat,c.lon)/1000+r<=c.r+.5);
 async function fetchPlaces(lat,lon,r){
-  const q=`[out:json][timeout:25];node(around:${Math.round(r*1000)},${lat.toFixed(5)},${lon.toFixed(5)})[place~"^(city|town|village|hamlet|suburb|neighbourhood|quarter)$"][name];out body;`;
+  // a bounding box with the indexed "place" key is far faster than a radius search in dense cities
+  const dla=r/111.32,dlo=r/(111.32*Math.cos(rad(lat)));
+  const bb=[lat-dla,lon-dlo,lat+dla,lon+dlo].map(v=>v.toFixed(4)).join(',');
+  const q=`[out:json][timeout:25];node["place"]["name"](${bb});out body;`;
   let last;S.why=[];
   for(let k=0;k<EP.length;k++){
     const u=EP[(epStart+k)%EP.length];
@@ -280,10 +283,12 @@ async function fetchPlaces(lat,lon,r){
       const res=await fetch(u+'?data='+encodeURIComponent(q),{signal:ctl.signal});
       clearTimeout(t);
       if(!res.ok)throw new Error('HTTP '+res.status);
-      const j=await res.json();
+      const txt=await res.text();
+      let j;try{j=JSON.parse(txt)}catch(e){throw new Error(/rate|too many/i.test(txt)?'too many requests':'sent an error page')}
       if(!j||!Array.isArray(j.elements))throw new Error('bad reply');
+      if(j.remark&&/error/i.test(j.remark))throw new Error('ran out of time');
       epStart=(epStart+k)%EP.length;
-      return j.elements.filter(e=>e.tags&&e.tags.name).map(e=>({id:e.id,lat:e.lat,lon:e.lon,name:e.tags.name,en:e.tags['name:en']&&e.tags['name:en']!==e.tags.name?e.tags['name:en']:'',type:e.tags.place,ele:parseFloat(e.tags.ele)||null,pop:parseInt(e.tags.population)||null}));
+      return j.elements.filter(e=>e.tags&&e.tags.name&&TYPE[e.tags.place]&&dist(lat,lon,e.lat,e.lon)<=r*1000).map(e=>({id:e.id,lat:e.lat,lon:e.lon,name:e.tags.name,en:e.tags['name:en']&&e.tags['name:en']!==e.tags.name?e.tags['name:en']:'',type:e.tags.place,ele:parseFloat(e.tags.ele)||null,pop:parseInt(e.tags.population)||null}));
     }catch(e){last=e;S.why.push(u.split('/')[2]+': '+(e.name==='AbortError'?'no answer in 35 s':e.message==='Load failed'||e.message==='Failed to fetch'?'blocked or unreachable':e.message))}
   }
   throw last||new Error('no server');
