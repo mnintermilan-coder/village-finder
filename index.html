@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#10201a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Village Finder</title>
+<style>
+/* VOICE: calm field instrument, readable outdoors in bright light
+   IDEA: a surveyor's sighting scope with a compass tape
+   PICTURE: live camera with village name tags pinned over the view
+   COLOUR and TYPE: deep pine #10201a, snow white, signal amber #ffb547 for the target
+   LAYOUT: full-screen camera, compass tape on top, target card at bottom */
+:root{--pine:#10201a;--snow:#f6f7f2;--amber:#ffb547;--mist:rgba(16,32,26,.72)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:var(--snow);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+a{color:inherit}
+#video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:linear-gradient(#5b7d8f,#a7b9a0 60%,#4d5e3f)}
+#layer{position:fixed;inset:0;overflow:hidden;touch-action:none}
+.tag{position:absolute;left:0;top:0;will-change:transform;pointer-events:auto}
+.tag .pill{background:var(--mist);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:5px 10px;white-space:nowrap;transform:translateX(-50%);display:inline-block;position:relative}
+.tag b{display:block;font-size:15px;font-weight:700}
+.tag small{font-size:12px;opacity:.85}
+.tag .stem{position:absolute;left:50%;width:1px;background:rgba(255,255,255,.55);top:100%}
+.tag .stem::after{content:"";position:absolute;bottom:-4px;left:-4px;width:9px;height:9px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+.tag.hamlet b{font-size:13px;font-weight:600}
+.tag.town b,.tag.city b{font-size:18px}
+.tag.on .pill{background:var(--amber);color:#1b1206;border-color:#fff}
+.tag.on .stem{background:var(--amber)}
+#tape{position:fixed;top:0;left:0;right:0;height:calc(52px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);background:linear-gradient(rgba(0,0,0,.65),rgba(0,0,0,0));overflow:hidden;pointer-events:none}
+#tapeIn{position:absolute;top:calc(env(safe-area-inset-top) + 6px);left:0;height:40px;white-space:nowrap}
+#tape span{position:absolute;transform:translateX(-50%);font-size:12px;opacity:.8;top:16px}
+#tape span.c{font-weight:800;font-size:15px;opacity:1;top:13px}
+#tape i{position:absolute;top:0;width:1px;height:10px;background:rgba(255,255,255,.6)}
+#hd{position:fixed;top:calc(env(safe-area-inset-top) + 2px);left:50%;transform:translateX(-50%);font-weight:800;font-size:13px;background:var(--amber);color:#1b1206;border-radius:6px;padding:0 6px;pointer-events:none}
+#cross{position:fixed;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:linear-gradient(transparent,rgba(255,181,71,.55) 20%,rgba(255,181,71,.55) 80%,transparent);pointer-events:none}
+#status{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:12px;right:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;pointer-events:none}
+#status span{background:var(--mist);border-radius:20px;padding:4px 10px;font-size:12px}
+#status span.warn{background:#7a2a1a}
+#card{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));background:rgba(12,22,18,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:18px;padding:14px 16px;border:1px solid rgba(255,255,255,.12);max-width:560px;margin:0 auto}
+#card h2{font-size:26px;line-height:1.1;color:var(--amber)}
+#card .meta{font-size:14px;opacity:.85;margin-top:2px}
+#card .alt{font-size:13px;opacity:.75;margin-top:6px}
+.row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.btn{min-height:44px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.12);display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-weight:600;font-size:15px;flex:1 1 auto}
+.btn.pri{background:var(--amber);color:#1b1206}
+.btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#tools{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 92px);display:flex;flex-direction:column;gap:8px}
+#tools button{width:46px;height:46px;border-radius:50%;background:var(--mist);font-size:12px;font-weight:700;border:1px solid rgba(255,255,255,.2)}
+.sheet{position:fixed;inset:0;background:rgba(5,10,8,.96);overflow:auto;padding:calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 24px);display:none}
+.sheet.open{display:block}
+.sheet h3{font-size:22px;margin-bottom:10px}
+.sheet .x{position:sticky;top:0;float:right;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.12);font-size:20px}
+.list a{display:flex;justify-content:space-between;gap:10px;padding:12px 4px;border-bottom:1px solid rgba(255,255,255,.1);text-decoration:none}
+.list a span:last-child{opacity:.75;white-space:nowrap;font-size:14px}
+label.set{display:block;margin:18px 0 6px;font-weight:600}
+input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--amber)}
+.note{font-size:14px;opacity:.75;margin-top:8px}
+/* start screen */
+#start{position:fixed;inset:0;background:var(--pine);display:flex;flex-direction:column;overflow:auto;padding-bottom:env(safe-area-inset-bottom)}
+#start svg{width:100%;height:auto;flex:none;display:block}
+#start .in{padding:8px 22px 28px;max-width:560px;margin:0 auto;width:100%}
+#start h1{font-size:40px;line-height:1.05;letter-spacing:-.5px}
+#start p{margin-top:10px;opacity:.88}
+#start ol{margin:14px 0 0 20px;opacity:.88;font-size:15px}
+#start .btn{width:100%;margin-top:22px;min-height:54px;font-size:18px}
+#err{color:#ffb4a0;margin-top:12px;font-size:15px}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<div id="layer"></div>
+<div id="cross"></div>
+<div id="tape"><div id="tapeIn"></div></div>
+<div id="hd">—</div>
+<div id="status"></div>
+<div id="tools">
+  <button id="bList" aria-label="List of nearby places">List</button>
+  <button id="bSet" aria-label="Settings">Set</button>
+</div>
+<div id="card" hidden></div>
+
+<div class="sheet" id="listSheet"><button class="x" data-close aria-label="Close">×</button><h3>Places around you</h3><p class="note" id="listNote"></p><div class="list" id="list"></div></div>
+
+<div class="sheet" id="setSheet"><button class="x" data-close aria-label="Close">×</button><h3>Settings</h3>
+  <label class="set" for="rRad">Search distance: <span id="vRad"></span> km</label>
+  <input type="range" id="rRad" min="3" max="40" step="1">
+  <label class="set" for="rFov">Camera view width: <span id="vFov"></span>°</label>
+  <input type="range" id="rFov" min="30" max="90" step="1">
+  <p class="note">If tags drift from where the villages really are as you turn, adjust this until they stay in place.</p>
+  <label class="set" for="rOff">Compass correction: <span id="vOff"></span>°</label>
+  <input type="range" id="rOff" min="-30" max="30" step="1">
+  <p class="note">Point at a place you know. If its tag is off to one side, nudge this until it lines up.</p>
+  <label class="chk"><input type="checkbox" id="cHam"> Show hamlets (very small places)</label>
+  <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
+  <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
+  <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.</p>
+</div>
+
+<div id="start">
+  <svg viewBox="0 0 400 230" aria-hidden="true">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d5566"/><stop offset="1" stop-color="#9fc0b4"/></linearGradient>
+    <linearGradient id="m1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9eee6"/><stop offset=".3" stop-color="#7d948b"/><stop offset="1" stop-color="#3d5248"/></linearGradient></defs>
+    <rect width="400" height="230" fill="url(#sky)"/>
+    <path d="M0 150 L70 70 L110 110 L170 40 L230 120 L280 80 L340 130 L400 90 V230 H0Z" fill="url(#m1)"/>
+    <path d="M170 40 L155 60 L170 55 L182 64Z M70 70 L60 84 L72 80 L82 86Z" fill="#fff"/>
+    <path d="M0 190 Q100 150 200 175 T400 165 V230 H0Z" fill="#2e4a38"/>
+    <path d="M0 215 Q120 185 240 205 T400 200 V230 H0Z" fill="#10201a"/>
+    <g fill="#f6f7f2"><rect x="95" y="170" width="6" height="5"/><rect x="104" y="168" width="5" height="7"/><rect x="262" y="178" width="6" height="5"/><rect x="271" y="176" width="5" height="7"/><rect x="186" y="150" width="4" height="4"/></g>
+    <g font-family="system-ui,sans-serif" font-weight="700" font-size="11">
+      <line x1="101" y1="168" x2="101" y2="132" stroke="#fff"/><rect x="66" y="114" width="70" height="20" rx="6" fill="rgba(16,32,26,.8)"/><text x="101" y="128" fill="#fff" text-anchor="middle">Valfonda</text>
+      <line x1="269" y1="176" x2="269" y2="128" stroke="#ffb547"/><rect x="234" y="110" width="70" height="20" rx="6" fill="#ffb547"/><text x="269" y="124" fill="#1b1206" text-anchor="middle">Prà Alto</text>
+      <line x1="188" y1="150" x2="188" y2="100" stroke="#fff"/><rect x="160" y="82" width="56" height="20" rx="6" fill="rgba(16,32,26,.8)"/><text x="188" y="96" fill="#fff" text-anchor="middle">Coste</text>
+    </g>
+    <line x1="269" y1="0" x2="269" y2="230" stroke="#ffb547" stroke-opacity=".5"/>
+  </svg>
+  <div class="in">
+    <h1>Village Finder</h1>
+    <p>Point your phone at a village across the valley and see its name, how far away it is, and a link to it in Google Maps.</p>
+    <ol>
+      <li>Allow camera, location and motion when asked.</li>
+      <li>Hold the phone upright and slowly turn.</li>
+      <li>The place under the amber line is the one you are looking at.</li>
+    </ol>
+    <button class="btn pri" id="go">Start</button>
+    <div id="err"></div>
+  </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const S={lat:null,lon:null,alt:null,acc:null,heading:null,manual:false,places:[],sel:null,fetchedAt:null,loading:false,error:'',compassOK:false};
+const DEF={rad:15,fov:50,off:0,ham:true,far:true};
+let cfg=DEF;
+try{cfg=Object.assign({},DEF,JSON.parse(localStorage.getItem('vf-cfg')||'{}'))}catch(e){}
+const saveCfg=()=>{try{localStorage.setItem('vf-cfg',JSON.stringify(cfg))}catch(e){}};
+const demo=/[?&]demo/.test(location.search);
+
+const R=6371e3,rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI;
+function dist(a,b,c,d){const p1=rad(a),p2=rad(c),dp=rad(c-a),dl=rad(d-b);const h=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function bearing(a,b,c,d){const p1=rad(a),p2=rad(c),dl=rad(d-b);const y=Math.sin(dl)*Math.cos(p2),x=Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl);return (deg(Math.atan2(y,x))+360)%360}
+const diff=(a,b)=>((a-b+540)%360)-180;
+const km=m=>m<1000?Math.round(m/10)*10+' m':(m<10000?(m/1000).toFixed(1):Math.round(m/1000))+' km';
+const DIRS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const dir=b=>DIRS[Math.round(b/22.5)%16];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TYPE={city:'City',town:'Town',village:'Village',hamlet:'Hamlet'};
+const gmaps=p=>'https://www.google.com/maps/search/?api=1&query='+p.lat+','+p.lon;
+const gdir=p=>'https://www.google.com/maps/dir/?api=1&destination='+p.lat+','+p.lon;
+
+/* ---------- start ---------- */
+$('go').onclick=async()=>{
+  $('err').textContent='';
+  // iOS needs motion permission from a tap
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+      const r=await DeviceOrientationEvent.requestPermission();
+      if(r!=='granted')$('err').textContent='Motion access was refused, so the compass will not work. You can drag the screen to turn instead.';
+    }
+  }catch(e){}
+  startCompass();startGPS();
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}},audio:false});
+    $('video').srcObject=st;
+  }catch(e){status();}
+  $('start').style.display='none';
+  loop();
+};
+if(!window.isSecureContext&&!demo)$('err').textContent='This page must be opened over https:// for the camera, GPS and compass to work.';
+
+/* ---------- compass ---------- */
+let smS=0,smC=0,have=false;
+function pushHeading(h){
+  if(h==null||isNaN(h))return;
+  const wasManual=S.manual;S.compassOK=true;S.manual=false;if(wasManual)status();
+  const s=Math.sin(rad(h)),c=Math.cos(rad(h));
+  if(!have){smS=s;smC=c;have=true}else{smS+=(s-smS)*.15;smC+=(c-smC)*.15}
+  S.heading=(deg(Math.atan2(smS,smC))+360)%360;
+}
+function fromEuler(a,b,g){
+  // direction the back camera points (W3C DeviceOrientation spec)
+  const x=rad(b||0),y=rad(g||0),z=rad(a||0);
+  const cX=Math.cos(x),cY=Math.cos(y),cZ=Math.cos(z),sX=Math.sin(x),sY=Math.sin(y),sZ=Math.sin(z);
+  const Vx=-cZ*sY-sZ*sX*cY,Vy=-sZ*sY+cZ*sX*cY;
+  return (deg(Math.atan2(Vx,Vy))+360)%360;
+}
+function startCompass(){
+  let gotAbs=false;
+  window.addEventListener('deviceorientationabsolute',e=>{if(e.alpha==null)return;gotAbs=true;pushHeading(fromEuler(e.alpha,e.beta,e.gamma))},true);
+  window.addEventListener('deviceorientation',e=>{
+    if(e.webkitCompassHeading!=null){let h=e.webkitCompassHeading;const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;pushHeading((h+so+360)%360);return}
+    if(!gotAbs&&e.absolute&&e.alpha!=null)pushHeading(fromEuler(e.alpha,e.beta,e.gamma));
+  },true);
+  setTimeout(()=>{if(!S.compassOK){S.manual=true;if(S.heading==null)S.heading=0;status()}},2500);
+}
+// drag to turn (fallback when there is no compass)
+let drag=null;
+$('layer').addEventListener('pointerdown',e=>{if(e.target.closest('.tag'))return;drag={x:e.clientX,h:S.heading||0}});
+window.addEventListener('pointermove',e=>{if(!drag||S.compassOK)return;S.heading=(drag.h-(e.clientX-drag.x)/innerWidth*cfg.fov+360)%360});
+window.addEventListener('pointerup',()=>drag=null);
+
+/* ---------- GPS ---------- */
+function startGPS(){
+  if(demo){setPos(46.5405,12.1357,1224,10);return}
+  if(!navigator.geolocation){S.error='This browser has no GPS access.';status();return}
+  navigator.geolocation.watchPosition(p=>setPos(p.coords.latitude,p.coords.longitude,p.coords.altitude,p.coords.accuracy),
+    e=>{S.error=e.code===1?'Location access was refused. Allow it in your browser settings.':'Waiting for GPS…';status()},
+    {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+}
+function setPos(lat,lon,alt,acc){
+  S.lat=lat;S.lon=lon;S.alt=alt;S.acc=acc;S.error='';
+  usePlaces();
+}
+
+/* ---------- places ---------- */
+const EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+function loadCache(){try{return JSON.parse(localStorage.getItem('vf-area')||'null')}catch(e){return null}}
+function saveCache(o){try{localStorage.setItem('vf-area',JSON.stringify(o))}catch(e){}}
+async function fetchPlaces(lat,lon,r){
+  const q=`[out:json][timeout:25];node(around:${Math.round(r*1000)},${lat.toFixed(5)},${lon.toFixed(5)})[place~"^(city|town|village|hamlet)$"][name];out body;`;
+  let last;
+  for(const u of EP){
+    try{
+      const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),30000);
+      const res=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});
+      clearTimeout(t);
+      if(!res.ok)throw new Error('HTTP '+res.status);
+      const j=await res.json();
+      return j.elements.map(e=>({id:e.id,lat:e.lat,lon:e.lon,name:e.tags.name,en:e.tags['name:en']&&e.tags['name:en']!==e.tags.name?e.tags['name:en']:'',type:e.tags.place,ele:parseFloat(e.tags.ele)||null,pop:parseInt(e.tags.population)||null}));
+    }catch(e){last=e}
+  }
+  throw last||new Error('no server');
+}
+async function usePlaces(force,r){
+  if(S.lat==null||S.loading)return;
+  const c=loadCache();
+  r=r||cfg.rad;
+  if(!force&&c&&dist(S.lat,S.lon,c.lat,c.lon)/1000+r<=c.r){S.places=c.places;S.fetchedAt=c.t;S.src='saved';status();return}
+  if(!force&&S.center&&dist(S.lat,S.lon,S.center[0],S.center[1])<Math.min(2000,r*250)&&S.center[2]>=r)return;
+  S.loading=true;status();
+  try{
+    const p=await fetchPlaces(S.lat,S.lon,r);
+    S.places=p;S.center=[S.lat,S.lon,r];S.fetchedAt=Date.now();S.src='live';
+    if(!c||force||r>=c.r||dist(S.lat,S.lon,c.lat,c.lon)/1000+r>c.r)saveCache({lat:S.lat,lon:S.lon,r,places:p,t:Date.now()});
+    S.netErr='';
+  }catch(e){
+    S.netErr='No internet: could not load place names.';
+    if(c&&!S.places.length){S.places=c.places;S.src='saved';S.netErr='No internet: using your saved area.'}
+  }
+  S.loading=false;status();
+}
+
+/* ---------- status pills ---------- */
+function status(){
+  const a=[];
+  if(S.error)a.push(['warn',S.error]);
+  else if(S.lat==null)a.push(['','Finding your location…']);
+  else if(S.acc>150)a.push(['warn','GPS rough: ±'+Math.round(S.acc)+' m']);
+  if(S.manual)a.push(['warn','No compass: drag to turn']);
+  if(!$('video').srcObject&&$('start').style.display==='none')a.push(['warn','No camera: names still work']);
+  if(S.loading)a.push(['','Loading place names…']);
+  if(S.netErr)a.push(['warn',S.netErr]);
+  else if(S.src==='saved')a.push(['','Offline area']);
+  $('status').innerHTML=a.map(([c,t])=>`<span class="${c}">${esc(t)}</span>`).join('');
+}
+
+/* ---------- render ---------- */
+const els=new Map();
+function visible(){
+  if(S.lat==null)return[];
+  return S.places.filter(p=>cfg.ham||p.type!=='hamlet').map(p=>{
+    const d=dist(S.lat,S.lon,p.lat,p.lon);
+    return Object.assign(p,{d,b:bearing(S.lat,S.lon,p.lat,p.lon)});
+  }).filter(p=>p.d<=cfg.rad*1000&&p.d>60);
+}
+function tape(h){
+  const W=innerWidth,pxd=W/cfg.fov;let out='';
+  const from=Math.floor((h-cfg.fov)/5)*5,to=h+cfg.fov;
+  for(let a=from;a<=to;a+=5){
+    const x=W/2+diff(a,h)*pxd,n=(a%360+360)%360;
+    if(n%45===0)out+=`<span class="${n%90===0?'c':''}" style="left:${x}px">${DIRS[n/22.5]}</span>`;
+    else if(n%15===0)out+=`<span style="left:${x}px">${n}</span>`;
+    out+=`<i style="left:${x}px;height:${n%15===0?10:5}px"></i>`;
+  }
+  $('tapeIn').innerHTML=out;
+  $('hd').textContent=Math.round(h)+'° '+dir(h);
+}
+let lastTape=-1,frame=0;
+function loop(){
+  requestAnimationFrame(loop);
+  if(S.heading==null)return;
+  const h=(S.heading+cfg.off+360)%360,W=innerWidth,H=innerHeight;
+  if(Math.abs(diff(h,lastTape))>.3){tape(h);lastTape=h}
+  const ps=visible(),half=cfg.fov/2+4,pxd=W/cfg.fov;
+  const inView=ps.filter(p=>Math.abs(diff(p.b,h))<half).sort((a,b)=>a.d-b.d);
+  // pick the target: nearest to the centre line, closer places win ties
+  let tgt=null,best=1e9;
+  for(const p of inView){const s=Math.abs(diff(p.b,h))+p.d/4000;if(Math.abs(diff(p.b,h))<6&&s<best){best=s;tgt=p}}
+  const shown=S.sel&&ps.find(p=>p.id===S.sel)||tgt;
+  // stack: nearest lowest; avoid overlaps
+  const base=H*.66,top=H*.2,placed=[],seen=new Set();
+  for(const p of inView){
+    const x=W/2+diff(p.b,h)*pxd;
+    let el=els.get(p.id);
+    if(!el){el=document.createElement('div');el.className='tag '+p.type;el.innerHTML=`<div class="pill"><b>${esc(p.name)}</b><small></small><div class="stem"></div></div>`;el.onclick=()=>{S.sel=S.sel===p.id?null:p.id;card(true)};$('layer').append(el);els.set(p.id,el);el._w=0}
+    if(!el._w||frame%60===0)el._w=el.firstChild.offsetWidth||90;
+    const w=el._w+8,hh=46;
+    const nominal=base-(Math.min(p.d,cfg.rad*1000)/(cfg.rad*1000))*(base-top)*.6;
+    let y=nominal;
+    for(let i=0;i<20;i++){const hit=placed.find(q=>Math.abs(q.x-x)<(q.w+w)/2&&Math.abs(q.y-y)<hh);if(!hit)break;y=hit.y-hh}
+    y=Math.max(top-40,y);
+    placed.push({x,y,w});seen.add(p.id);
+    el.style.transform=`translate(${x}px,${y}px)`;
+    el.querySelector('small').textContent=km(p.d)+(p.ele?' · '+Math.round(p.ele)+' m':'');
+    el.querySelector('.stem').style.height=Math.max(10,base+40-y-30)+'px';
+    el.classList.toggle('on',p===shown);
+  }
+  for(const [id,el] of els)if(!seen.has(id)){el.remove();els.delete(id)}
+  if(frame++%10===0)card();
+}
+let lastCard='';
+function card(force){
+  const ps=visible(),h=(S.heading+cfg.off+360)%360;
+  let p=S.sel&&ps.find(q=>q.id===S.sel);
+  if(!p){S.sel=null;p=ps.filter(q=>Math.abs(diff(q.b,h))<6).sort((a,b)=>(Math.abs(diff(a.b,h))+a.d/4000)-(Math.abs(diff(b.b,h))+b.d/4000))[0]}
+  let html;
+  if(!p){
+    const near=ps.length?ps.reduce((a,b)=>Math.abs(diff(a.b,h))<Math.abs(diff(b.b,h))?a:b):null;
+    html=S.lat==null?`<div class="meta">Waiting for your location…</div>`:
+      !ps.length?`<div class="meta">${S.loading?'Loading place names…':'No villages found within '+cfg.rad+' km. Try a larger search distance in Settings.'}</div>`:
+      `<div class="meta">Nothing straight ahead. Nearest in this direction: <b>${esc(near.name)}</b>, turn ${diff(near.b,h)>0?'right':'left'} ${Math.round(Math.abs(diff(near.b,h)))}°.</div>`;
+  }else{
+    const dh=p.ele&&S.alt!=null?Math.round(p.ele-S.alt):null;
+    html=`<h2>${esc(p.name)}</h2>
+    <div class="meta">${TYPE[p.type]||'Place'} · ${km(p.d)} away · ${Math.round(p.b)}° ${dir(p.b)}${S.sel?' · pinned':''}</div>
+    ${p.en||p.ele||p.pop?`<div class="alt">${[p.en&&'Also called '+esc(p.en),p.ele&&'Altitude '+Math.round(p.ele)+' m'+(dh!=null?' ('+(dh>0?dh+' m above you':-dh+' m below you')+')':''),p.pop&&'Population '+p.pop.toLocaleString()].filter(Boolean).join(' · ')}</div>`:''}
+    <div class="row"><a class="btn pri" href="${gmaps(p)}" target="_blank" rel="noopener">Open in Google Maps</a><a class="btn" href="${gdir(p)}" target="_blank" rel="noopener">Directions</a></div>`;
+  }
+  if(html!==lastCard||force){$('card').innerHTML=html;lastCard=html}
+  $('card').hidden=false;
+}
+
+/* ---------- list & settings ---------- */
+function openSheet(id){$(id).classList.add('open')}
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.sheet').classList.remove('open'));
+$('bList').onclick=()=>{
+  const h=S.heading==null?0:(S.heading+cfg.off+360)%360;
+  let ps=visible();
+  if(cfg.far)ps=ps.filter(p=>Math.abs(diff(p.b,h))<=90);
+  ps.sort((a,b)=>Math.abs(diff(a.b,h))-Math.abs(diff(b.b,h)));
+  $('listNote').textContent=ps.length?`${ps.length} places, sorted by how close they are to where you are pointing.`:'No places loaded yet.';
+  $('list').innerHTML=ps.map(p=>`<a href="${gmaps(p)}" target="_blank" rel="noopener"><span><b>${esc(p.name)}</b> <small style="opacity:.7">${TYPE[p.type]||''}</small></span><span>${km(p.d)} ${dir(p.b)}</span></a>`).join('');
+  openSheet('listSheet');
+};
+function syncSet(){
+  $('rRad').value=cfg.rad;$('vRad').textContent=cfg.rad;
+  $('rFov').value=cfg.fov;$('vFov').textContent=cfg.fov;
+  $('rOff').value=cfg.off;$('vOff').textContent=(cfg.off>0?'+':'')+cfg.off;
+  $('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;
+}
+$('bSet').onclick=()=>{syncSet();openSheet('setSheet')};
+$('rRad').oninput=e=>{cfg.rad=+e.target.value;syncSet();saveCfg()};
+$('rRad').onchange=()=>usePlaces();
+$('rFov').oninput=e=>{cfg.fov=+e.target.value;syncSet();saveCfg();lastTape=-999};
+$('rOff').oninput=e=>{cfg.off=+e.target.value;syncSet();saveCfg()};
+$('cHam').onchange=e=>{cfg.ham=e.target.checked;saveCfg()};
+$('cFar').onchange=e=>{cfg.far=e.target.checked;saveCfg()};
+$('bSave').onclick=async()=>{
+  if(S.lat==null){$('saveNote').textContent='Wait for your location first.';return}
+  $('saveNote').textContent='Downloading place names within 40 km…';
+  S.center=null;await usePlaces(true,40);
+  $('saveNote').textContent=S.netErr?'Could not download: no internet connection.':`Saved ${S.places.length} places. They will work without signal.`;
+};
+addEventListener('resize',()=>{lastTape=-999});
+}
+</script>
+</body>
+</html>
