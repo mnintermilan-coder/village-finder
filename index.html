@@ -108,7 +108,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 4</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 5</p>
 </div>
 
 <div id="start">
@@ -250,44 +250,65 @@ function setPos(lat,lon,alt,acc){
 }
 
 /* ---------- places ---------- */
-const EP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-function loadCache(){try{const c=JSON.parse(localStorage.getItem('vf-area')||'null');return c&&c.v===2?c:null}catch(e){return null}}
-function saveCache(o){try{localStorage.setItem('vf-area',JSON.stringify(o))}catch(e){}}
+const EP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+let epStart=0,retryT=null,retryN=0;
+// saved areas: up to 8, newest first; older single-area saves are converted
+function loadAreas(){
+  try{
+    let a=JSON.parse(localStorage.getItem('vf-areas')||'null');
+    if(!Array.isArray(a)){a=[];const c=JSON.parse(localStorage.getItem('vf-area')||'null');if(c&&c.v===2)a.push(c)}
+    return a.filter(c=>c&&c.places);
+  }catch(e){return[]}
+}
+function saveArea(o){
+  try{const a=loadAreas().filter(c=>!(dist(c.lat,c.lon,o.lat,o.lon)/1000+c.r<=o.r));a.unshift(o);localStorage.setItem('vf-areas',JSON.stringify(a.slice(0,8)))}catch(e){}
+}
+const covering=(lat,lon,r)=>loadAreas().find(c=>dist(lat,lon,c.lat,c.lon)/1000+r<=c.r+.5);
 async function fetchPlaces(lat,lon,r){
   const q=`[out:json][timeout:25];node(around:${Math.round(r*1000)},${lat.toFixed(5)},${lon.toFixed(5)})[place~"^(city|town|village|hamlet|suburb|neighbourhood|quarter)$"][name];out body;`;
   let last;
-  for(const u of EP){
+  for(let k=0;k<EP.length;k++){
+    const u=EP[(epStart+k)%EP.length];
     try{
-      const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),30000);
+      const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),20000);
       const res=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});
       clearTimeout(t);
       if(!res.ok)throw new Error('HTTP '+res.status);
       const j=await res.json();
-      return j.elements.map(e=>({id:e.id,lat:e.lat,lon:e.lon,name:e.tags.name,en:e.tags['name:en']&&e.tags['name:en']!==e.tags.name?e.tags['name:en']:'',type:e.tags.place,ele:parseFloat(e.tags.ele)||null,pop:parseInt(e.tags.population)||null}));
+      if(!j||!Array.isArray(j.elements))throw new Error('bad reply');
+      epStart=(epStart+k)%EP.length;
+      return j.elements.filter(e=>e.tags&&e.tags.name).map(e=>({id:e.id,lat:e.lat,lon:e.lon,name:e.tags.name,en:e.tags['name:en']&&e.tags['name:en']!==e.tags.name?e.tags['name:en']:'',type:e.tags.place,ele:parseFloat(e.tags.ele)||null,pop:parseInt(e.tags.population)||null}));
     }catch(e){last=e}
   }
   throw last||new Error('no server');
 }
 async function usePlaces(force,r){
   if(S.lat==null||S.loading)return;
-  const c=loadCache();
   r=r||cfg.rad;
-  if(!force&&c&&dist(S.lat,S.lon,c.lat,c.lon)/1000+r<=c.r){S.places=c.places;S.fetchedAt=c.t;S.src='saved';status();return}
-  if(!force&&S.center&&dist(S.lat,S.lon,S.center[0],S.center[1])<Math.min(2000,r*250)&&S.center[2]>=r)return;
+  const c=covering(S.lat,S.lon,r);
+  if(!force&&c){S.places=c.places;S.center=[c.lat,c.lon,c.r];S.fetchedAt=c.t;S.src='saved';S.netErr='';status();return}
+  if(!force&&S.center&&S.src==='live'&&dist(S.lat,S.lon,S.center[0],S.center[1])<Math.min(2000,r*250)&&S.center[2]>=r)return;
+  clearTimeout(retryT);
   S.loading=true;status();
+  const la=S.lat,lo=S.lon;
   try{
-    const la=S.lat,lo=S.lon;
     const p=await fetchPlaces(la,lo,r);
-    if(S.lat==null||dist(S.lat,S.lon,la,lo)>1000){S.loading=false;return usePlaces()}
-    S.places=p;S.center=[S.lat,S.lon,r];S.fetchedAt=Date.now();S.src='live';
-    if(!c||force||r>=c.r||dist(S.lat,S.lon,c.lat,c.lon)/1000+r>c.r)saveCache({v:2,lat:S.lat,lon:S.lon,r,places:p,t:Date.now()});
-    S.netErr='';
+    S.loading=false;
+    if(S.lat==null||dist(S.lat,S.lon,la,lo)>1000)return usePlaces();
+    S.places=p;S.center=[la,lo,r];S.fetchedAt=Date.now();S.src='live';S.netErr='';retryN=0;
+    saveArea({v:2,lat:la,lon:lo,r,places:p,t:Date.now()});
   }catch(e){
-    S.netErr='No internet: could not load place names.';
-    if(c&&!S.places.length){S.places=c.places;S.src='saved';S.netErr='No internet: using your saved area.'}
+    S.loading=false;
+    if(S.lat==null||dist(S.lat,S.lon,la,lo)>1000)return usePlaces();
+    const off=navigator.onLine===false;
+    retryN++;
+    const wait=Math.min(60,5*retryN);
+    S.netErr=off?'No internet, and this area is not saved.':'Map server busy. Trying again in '+wait+' s…';
+    retryT=setTimeout(()=>usePlaces(force,r),wait*1000);
   }
-  S.loading=false;status();
+  status();
 }
+addEventListener('online',()=>{retryN=0;usePlaces()});
 
 /* ---------- status pills ---------- */
 function status(){
