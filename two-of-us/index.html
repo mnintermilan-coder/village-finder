@@ -218,7 +218,7 @@ function home(){
   <p class="small">You'll get a link to send on WhatsApp. When your partner opens it, you're connected.</p>`;
   app.querySelector('#mk').onclick=()=>{
     const n=app.querySelector('#nm').value.trim();if(!n){app.querySelector('#nm').focus();return}
-    store.set('tou-me',n);room=rid(6);idx=0;names=[n,''];location.hash=room;begin();
+    store.set('tou-me',n);room=rid(8);idx=0;names=[n,''];location.hash=room;begin();
   };
 }
 function listen(){
@@ -353,11 +353,11 @@ setInterval(()=>{if(room&&!G&&!talkS)draw()},5000);
 
 /* ---------- start ---------- */
 const h=location.hash.replace('#','').toUpperCase();
-if(/^[A-Z0-9]{6}$/.test(h)){
+if(/^[A-Z0-9]{6,10}$/.test(h)){
   room=h;const savedIdx=sess.get('tou-idx-'+room);
   if(savedIdx!=null){idx=+savedIdx;names[idx]=store.get('tou-me','');begin()}else{joinScreen();listen()}
 }else home();
-addEventListener('hashchange',()=>{const n=location.hash.replace('#','').toUpperCase();if(n&&n!==room&&/^[A-Z0-9]{6}$/.test(n))location.reload()});
+addEventListener('hashchange',()=>{const n=location.hash.replace('#','').toUpperCase();if(n&&n!==room&&/^[A-Z0-9]{6,10}$/.test(n))location.reload()});
 }
 </script>
 </body>
