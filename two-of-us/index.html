@@ -94,6 +94,7 @@ input.t{width:100%;min-height:52px;border-radius:14px;border:2px solid var(--lin
 {
 const app=document.getElementById('app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+try{localStorage.removeItem('tou-myq')}catch(e){}
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const sess={get(k){try{return localStorage.getItem(k)??sessionStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){try{sessionStorage.setItem(k,v)}catch(e2){}}}};
 
@@ -270,18 +271,18 @@ const heart=(apart)=>`<svg class="join${apart?' apart':''}" viewBox="0 0 180 160
   <g class="r"><path d="M90 150 C140 115 170 85 170 52 C170 28 152 10 128 10 C112 10 98 19 90 32 Z" fill="var(--b)"/></g></svg>`;
 
 /* ---------- state ---------- */
-let themePick='everyday',adultOK=store.get('tou-adult',false),askAdult=null;
+let customs={},editing=false,themePick='everyday',adultOK=store.get('tou-adult',false),askAdult=null;
 let room=null,me=null,idx=0,names=['',''],peerSeen=0,claims=[null,null],full=false,es=null,online=false,G=null,talkS=null,seen=new Set(),lenPick=10;
 const nm=i=>esc(names[i]||(i?'Partner':'Player 1'));
 const col=i=>i?'b':'a';
 
 /* ---------- relay ---------- */
 function topic(){return 'twoofus-'+room.toLowerCase()}
-async function send(o){
+async function send(o,priv){
   o.from=me;o.mid=rid(8);
   handle(o,true);
   for(let k=0;k<3;k++){
-    try{const r=await fetch(RELAY+'/'+topic(),{method:'POST',body:JSON.stringify(o)});if(r.ok)return true}catch(e){}
+    try{const r=await fetch(RELAY+'/'+topic()+(priv?'?cache=no':''),{method:'POST',body:JSON.stringify(o)});if(r.ok)return true}catch(e){}
     await new Promise(r=>setTimeout(r,800*(k+1)));
   }
   online=false;draw();return false;
@@ -294,6 +295,9 @@ function connect(){
   es.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event!=='message')return;handle(JSON.parse(m.message),false)}catch(err){}};
 }
 
+const ownList=()=>Object.values(customs).sort((a,b)=>a.at-b.at);
+const themeName=t=>t==='own'?'Our own':THEMES[t].name;
+function getQ(i){if(G.theme==='own'){const c=customs[G.qs[i]]||G.snap&&G.snap[G.qs[i]];return c?[c.q,c.o]:['(question removed)',['Skip']]}return THEMES[G.theme].qs[G.qs[i]]}
 /* ---------- message handling (both phones run the same rules) ---------- */
 function handle(m,local){
   if(!m||!m.mid||seen.has(m.mid))return;seen.add(m.mid);
@@ -306,9 +310,9 @@ function handle(m,local){
   }else if(m.from!==claims[0]&&m.from!==claims[1])return;
   if(m.t==='hello'||m.t==='ping'){
     names[m.idx]=m.name||names[m.idx];
-    if(!fromMe){const fresh=!peerSeen;peerSeen=Date.now();if(m.t==='hello'&&!local&&me)send({t:'ping',name:names[idx],idx})}
+    if(!fromMe){const fresh=!peerSeen;peerSeen=Date.now();if(m.t==='hello'&&!local&&me){send({t:'ping',name:names[idx],idx});shareOwn()}}
   }else if(m.t==='start'){
-    G={mode:m.mode,theme:THEMES[m.theme]?m.theme:'everyday',qs:m.qs,i:0,ans:{},score:[0,0],sync:0,done:false};talkS=null;
+    G={mode:m.mode,theme:m.theme==='own'||THEMES[m.theme]?m.theme:'everyday',snap:m.theme==='own'?{...customs}:null,qs:m.qs,i:0,ans:{},score:[0,0],sync:0,done:false};talkS=null;
   }else if(m.t==='ans'&&G){
     (G.ans[m.i]=G.ans[m.i]||{})[m.idx]=m.k;
     const a=G.ans[m.i];
@@ -320,6 +324,10 @@ function handle(m,local){
     if(G.i===m.i){G.i++;if(G.i>=G.qs.length)G.done=true}
   }else if(m.t==='talk'){
     G=null;talkS={level:m.level,n:m.n,order:m.order||talkS?.order};
+  }else if(m.t==='cq'){
+    const si=claims.indexOf(m.from);
+    if(m.op==='add'&&m.q&&Array.isArray(m.o)&&!customs[m.id])customs[m.id]={id:m.id,q:String(m.q).slice(0,140),o:m.o.slice(0,4).map(x=>String(x).slice(0,50)),by:m.by===0||m.by===1?m.by:si,at:m.at||Date.now()};
+    else if(m.op==='del'&&customs[m.id]&&customs[m.id].by===si)delete customs[m.id];
   }else if(m.t==='menu'){G=null;talkS=null}
   draw();
 }
@@ -375,6 +383,7 @@ function begin(){
   draw();
 }
 
+function shareOwn(){for(const c of ownList())send({t:'cq',op:'add',id:c.id,q:c.q,o:c.o,at:c.at,by:c.by},true)}
 function inviteLink(){return location.origin+location.pathname+'#'+room}
 function lobby(){
   const has=names[1-idx]&&peerSeen;
@@ -399,7 +408,8 @@ function lobby(){
     return;
   }
   app.innerHTML=top()+`<div class="card center"><h2>${nm(0)} &amp; ${nm(1)}</h2><p class="sub">You're connected! Either of you can pick a game.</p></div>
-  <label class="l" style="text-align:center">Question theme</label><div class="lv" style="justify-content:center">${Object.keys(THEMES).map(k=>`<button data-t="${k}" class="${themePick===k?'on':''}">${THEMES[k].name}</button>`).join('')}</div>
+  <label class="l" style="text-align:center">Question theme</label><div class="lv" style="justify-content:center">${Object.keys(THEMES).map(k=>`<button data-t="${k}" class="${themePick===k?'on':''}">${THEMES[k].name}</button>`).join('')}${ownList().length?`<button data-t="own" class="${themePick==='own'?'on':''}">Our own (${ownList().length})</button>`:''}</div>
+  <div class="row"><button class="btn ghost" id="edit">✎ Our own questions${ownList().length?' ('+ownList().length+')':''}</button></div>
   <div class="len" role="group" aria-label="Questions">${[6,10,16].map(n=>`<button data-n="${n}" class="${lenPick===n?'on':''}">${n} questions</button>`).join('')}</div>
   <div class="modes">
     <button class="mode" data-m="guess"><span class="ico" style="background:var(--a)">?</span><span><b>Guess Me</b><span>One answers about themselves, the other guesses. Same time, two phones.</span></span></button>
@@ -407,16 +417,46 @@ function lobby(){
     <button class="mode" data-m="talk"><span class="ico" style="background:var(--ink);color:var(--bg)">“</span><span><b>Talk Cards</b><span>Questions to talk about on a call. Light, deep and romantic.</span></span></button>
   </div>`;
   bindTop();
-  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const k=b.dataset.t;const go=()=>{themePick=k;draw()};if(THEMES[k].adult&&!adultOK){askAdult=go;draw()}else go()});
+  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const k=b.dataset.t;const go=()=>{themePick=k;draw()};if(THEMES[k]&&THEMES[k].adult&&!adultOK){askAdult=go;draw()}else go()});
+  app.querySelector('#edit').onclick=()=>{editing=true;draw()};
   app.querySelectorAll('.len button').forEach(b=>b.onclick=()=>{lenPick=+b.dataset.n;app.querySelectorAll('.len button').forEach(x=>x.classList.toggle('on',x===b))});
   app.querySelectorAll('.mode').forEach(b=>b.onclick=()=>{
     if(b.dataset.m==='talk')send({t:'talk',level:themePick==='spicy'?'spicy':'light',n:0,order:Object.fromEntries(Object.keys(TALK).map(l=>[l,shuffleIdx(TALK[l].length)]))});
-    else{const L=THEMES[themePick].qs.length;send({t:'start',mode:b.dataset.m,theme:themePick,qs:shuffleIdx(L).slice(0,Math.min(lenPick,L))})}
+    else startGame(b.dataset.m,themePick,lenPick);
   });
 }
 
+function startGame(mode,theme,n){
+  if(theme==='own'){const ids=ownList().map(c=>c.id);if(!ids.length)return;send({t:'start',mode,theme,qs:shuffleIdx(ids.length).slice(0,Math.min(n,ids.length)).map(k=>ids[k])})}
+  else{const L=THEMES[theme].qs.length;send({t:'start',mode,theme,qs:shuffleIdx(L).slice(0,Math.min(n,L))})}
+}
+function editor(){
+  const list=ownList(),mineN=list.filter(c=>c.by===idx).length;
+  app.innerHTML=top()+`<div class="card"><h2>Our own questions</h2><p class="sub">Write questions only you two would understand. They show up on both phones.</p><p class="small">🔒 Private: they're never saved, not on your phone and not on any server. They vanish when you both close the game.</p>
+  <form id="qf" style="margin-top:14px">
+    <label class="l" for="qq" style="margin-top:6px">Question</label><input class="t" id="qq" maxlength="140" placeholder="e.g. Where did we go on our first date?" required>
+    ${[0,1,2,3].map(k=>`<label class="l" for="o${k}" style="margin-top:8px">Option ${'ABCD'[k]}${k>1?' (optional)':''}</label><input class="t" id="o${k}" maxlength="50" ${k<2?'required':''} placeholder="${['e.g. Café Coffee Day','e.g. A long walk','',''][k]}">`).join('')}
+    <div class="row"><button class="btn a" type="submit" ${mineN>=20?'disabled':''}>Add question</button></div>
+    ${mineN>=20?'<p class="small">You can add up to 20 questions each.</p>':''}
+  </form></div>
+  <div style="margin-top:16px;display:grid;gap:8px">${list.map(c=>`<div class="card" style="padding:14px 16px"><span class="stripe" style="background:var(--${col(c.by)})"></span>
+    <div class="tag">By ${nm(c.by)}</div><b>${esc(c.q)}</b><div class="sub" style="font-size:14px">${c.o.map(esc).join(' · ')}</div>
+    ${c.by===idx?`<button class="x" data-del="${esc(c.id)}" style="margin-top:8px">Delete</button>`:''}</div>`).join('')||'<p class="small">No questions yet. Add the first one!</p>'}</div>
+  <div class="row"><button class="btn" id="done">Done</button></div>`;
+  bindTop();
+  app.querySelector('#qf').onsubmit=e=>{
+    e.preventDefault();
+    const q=app.querySelector('#qq').value.trim(),o=[0,1,2,3].map(k=>app.querySelector('#o'+k).value.trim()).filter(Boolean);
+    if(!q||o.length<2)return;
+    const c={id:rid(8),q,o,at:Date.now()};
+    e.target.reset();if(document.activeElement)document.activeElement.blur();
+    send({t:'cq',op:'add',id:c.id,q,o,at:c.at,by:idx},true);
+  };
+  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const id=b.dataset.del;send({t:'cq',op:'del',id},true)});
+  app.querySelector('#done').onclick=()=>{editing=false;if(ownList().length)themePick='own';draw()};
+}
 function question(){
-  const i=G.i,q=THEMES[G.theme].qs[G.qs[i]],a=G.ans[i]||{},mine=a[idx],other=a[1-idx];
+  const i=G.i,q=getQ(i),a=G.ans[i]||{},mine=a[idx],other=a[1-idx];
   if(a[0]!=null&&a[1]!=null)return reveal();
   let head,tag;
   if(G.mode==='guess'){
@@ -425,7 +465,7 @@ function question(){
     else{head=q[0].replace(/\?$/,'')+` — what will ${names[A]||'they'} pick?`;tag=`Guess ${nm(A)}'s answer`}
   }else{head=q[0];tag='Pick yours, secretly'}
   app.innerHTML=top()+`<div class="prog"><i style="width:${i/G.qs.length*100}%"></i></div>
-  <div class="card"><span class="stripe" style="background:var(--${col(idx)})"></span><div class="tag">${esc(THEMES[G.theme].name)} · ${i+1} of ${G.qs.length} · ${tag}</div><h2>${esc(head)}</h2>
+  <div class="card"><span class="stripe" style="background:var(--${col(idx)})"></span><div class="tag">${esc(themeName(G.theme))} · ${i+1} of ${G.qs.length} · ${tag}</div><h2>${esc(head)}</h2>
   <div class="opts">${q[1].map((o,k)=>`<button class="opt${mine===k?' sel':''}" data-k="${k}" ${mine!=null?'disabled':''}><span class="k">${'ABCD'[k]}</span>${esc(o)}</button>`).join('')}</div>
   <button class="x" id="skip" style="display:block;margin:14px auto 0">Skip this question</button>
   ${mine!=null?`<div class="wait"><span class="spin"></span>Waiting for ${nm(1-idx)}…</div>`:other!=null?`<div class="wait">${nm(1-idx)} has answered!</div>`:''}</div>`;
@@ -436,10 +476,10 @@ function question(){
 const YES=['You know each other so well!','Mind reader!','Perfect match!','Two hearts, one answer.','Nailed it!'];
 const NO=['Not quite! Tell each other why.','Ooh, a surprise. Explain yourselves!','Opposites attract, right?','Close one. Talk about it!','Now you know something new.'];
 function reveal(){
-  const i=G.i,q=THEMES[G.theme].qs[G.qs[i]],a=G.ans[i],hit=a.hit,A=i%2;
+  const i=G.i,q=getQ(i),a=G.ans[i],hit=a.hit,A=i%2;
   const lab=p=>G.mode==='guess'?(p===A?nm(p)+' picked':nm(p)+' guessed'):nm(p)+' picked';
   const pick=p=>`<div style="border-color:var(--${col(p)})"><small style="color:var(--${col(p)})">${lab(p)}</small><b>${esc(q[1][a[p]])}</b></div>`;
-  const vi=(G.qs[i]+i)%5;
+  const vi=((typeof G.qs[i]==='number'?G.qs[i]:i*3)+i)%5;
   app.innerHTML=top()+`<div class="prog"><i style="width:${(i+1)/G.qs.length*100}%"></i></div>
   <div class="card center">${heart(true)}<div class="verdict">${hit?YES[vi]:NO[vi]}</div><div class="sub">${esc(q[0])}</div>
   <div class="picks">${pick(0)}${pick(1)}</div>
@@ -463,7 +503,7 @@ function results(){
   app.innerHTML=top()+`<div class="card center">${heart(false)}<h2>${title}</h2><div class="big">${big}</div><div class="meter"><i style="width:${parseInt(big)}%"></i></div><p class="sub">${msg}</p>
   <div class="row"><button class="btn a" id="again">Play again</button></div><div class="row"><button class="btn ghost" id="mn">Pick another game</button></div></div>`;
   bindTop();
-  app.querySelector('#again').onclick=()=>send({t:'start',mode:G.mode,theme:G.theme,qs:shuffleIdx(THEMES[G.theme].qs.length).slice(0,n)});
+  app.querySelector('#again').onclick=()=>startGame(G.mode,G.theme,n);
   app.querySelector('#mn').onclick=()=>send({t:'menu'});
 }
 function confirmAdultTalk(){
@@ -494,7 +534,9 @@ function draw(){
   cancelAnimationFrame(drawT);
   drawT=requestAnimationFrame(()=>{
     const f=document.activeElement&&document.activeElement.id;
-    if(talkS)talk();else if(G&&G.done)results();else if(G)question();else lobby();
+    if(talkS)talk();else if(G&&G.done)results();else if(G)question();
+    else if(editing){const a=document.activeElement;if(a&&a.closest&&a.closest('#qf')&&[...app.querySelectorAll('#qf input')].some(x=>x.value)){return}editor()}
+    else lobby();
   });
 }
 setInterval(()=>{if(room&&!G&&!talkS)draw()},5000);
