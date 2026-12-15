@@ -144,6 +144,123 @@ light:['What was your first impression of me, honestly?','What song reminds you 
 deep:['When did you first feel really close to me?','What is something you have never told me but want to?','What is one dream you have not said out loud yet?','What does a perfect life look like for you in ten years?','What is something you are proud of that I might not know?','How can I support you better when you are stressed?','What is one fear you have about the future?','What did your parents teach you about love?','When do you feel most like yourself with me?','What is one thing you would like us to work on together?','What moment changed you the most in life?','What makes you feel truly heard?'],
 romantic:['What was the moment you knew you liked me?','Describe our perfect date, start to finish.','What is your favourite memory of us?','What do you find most attractive about me, besides looks?','What is a love song you would dedicate to me?','Where would you take me for a surprise trip?','What is one thing about me you would never change?','Write a three word poem about us, right now.','What is your favourite way to spend a lazy day with me?','What would you write in a letter to me on our anniversary?','If you could relive one day with me, which would it be?','What do you love most about how we are together?']
 };
+const THEMES={
+everyday:{name:'Everyday',qs:Q},
+food:{name:'Food & travel',qs:[
+['Street food you could eat every day?',['Pani puri','Momos','Chole bhature','Vada pav']],
+['Best road trip snack?',['Chips and namkeen','Fruits','Sandwiches from home','Whatever the dhaba has']],
+['Pick a trip style',['Backpacking on a budget','Comfortable hotels','Luxury all the way','Homestays with locals']],
+['Window or aisle?',['Window, always','Aisle, freedom','Middle, I like company','I sleep the whole way']],
+['Dream foreign trip?',['Paris','Bali','Switzerland','Japan']],
+['Biryani pick?',['Hyderabadi','Lucknowi','Kolkata with aloo','Veg biryani, fight me']],
+['Train, flight or road?',['Train with chai','Flight, fastest','Road trip','Bike ride']],
+['How spicy do you eat?',['Extra teekha','Medium','Mild please','No spice at all']],
+['Best way to explore a new city?',['Walk everywhere','Food tour','Museums and history','Find the best café and sit']],
+['Midnight craving?',['Maggi','Ice cream','Leftovers from the fridge','Order something']],
+['Pick a Goa vibe',['Parties in north Goa','Quiet south Goa beaches','Old churches and cafés','Never been, take me']],
+['Favourite cuisine to try?',['Italian','Chinese','Mexican','South Indian']],
+['Packing style?',['Packed a week before','Night before','One hour before','You pack for me']],
+['Pick a sweet shop order',['Jalebi','Kaju katli','Rasgulla','Ladoo']],
+['Holiday activity?',['Adventure sports','Lying on a beach','Shopping','Sightseeing']],
+['Ideal breakfast on holiday?',['Huge hotel buffet','Local breakfast stall','Room service in bed','Skip it, sleep in']],
+['Pick a mountain trip',['Ladakh','Spiti','Kashmir','Sikkim']],
+['Restaurant or home cooked?',['Restaurant, every time','Home food is best','Half and half','Whoever is cooking for me']],
+['Tea time snack?',['Samosa','Pakode','Biscuits','Bread pakora']],
+['Who navigates on a trip?',['Me with Google Maps','You','We ask strangers','We get lost together']]
+]},
+wyr:{name:'Would you rather',qs:[
+['Would you rather…',['Never use social media again','Never watch movies again']],
+['Would you rather…',['Live in the mountains','Live by the sea']],
+['Would you rather…',['Have a big fat wedding','Have a tiny private wedding']],
+['Would you rather…',['Always be 10 minutes late','Always be 20 minutes early']],
+['Would you rather…',['Give up chai','Give up sweets']],
+['Would you rather…',['Read minds','Be invisible']],
+['Would you rather…',['Travel the world for a year','Get your dream house today']],
+['Would you rather…',['Only text','Only call']],
+['Would you rather…',['Have a cat','Have a dog']],
+['Would you rather…',['Win an argument','Be right without saying it']],
+['Would you rather…',['Cook every day','Do dishes every day']],
+['Would you rather…',['Live without music','Live without TV shows']],
+['Would you rather…',['Be famous','Be rich and unknown']],
+['Would you rather…',['Relive the first year of us','See the next five years of us']],
+['Would you rather…',['Go on a surprise trip','Plan every detail']],
+['Would you rather…',['Never feel cold','Never feel hot']],
+['Would you rather…',['Talk to animals','Speak every language']],
+['Would you rather…',['Have a fancy dinner','Have street food on a long walk']],
+['Would you rather…',['Get a love letter','Get a surprise gift']],
+['Would you rather…',['Live in a big city','Live in a small town']]
+]},
+future:{name:'Future & dreams',qs:[
+['Where should we live in 10 years?',['Big Indian city','Hometown','Abroad','A quiet hill town']],
+['Dream wedding vibe?',['Grand and traditional','Small and intimate','Destination wedding','Court marriage and a party']],
+['How many kids, if any?',['None','One','Two','Let\'s see']],
+['Dream job if money did not matter?',['Travel creator','Chef or café owner','Teacher or helper','Do nothing, finally']],
+['Retirement plan?',['Farmhouse life','Travel non-stop','Live near our kids','Start a small business']],
+['Big goal for next year?',['Save money','Travel more','Get fitter','Learn something new']],
+['Dream car?',['Big SUV','Classic Royal Enfield','Electric car','Who needs a car']],
+['How should we spend our money?',['Save most of it','Experiences and trips','Home and comfort','Balance of everything']],
+['Pet we should get one day?',['Golden retriever','Indie dog','Cat','Parrot']],
+['Ideal weekend in 5 years?',['Brunch and lazy day','Short trip','Friends over','Kids and family time']],
+['Dream home feature?',['Big balcony with plants','Home theatre','Huge kitchen','Library corner']],
+['Who will be the stricter parent?',['Me','You','Both','Neither, chaos']],
+['Bucket list must-do?',['Skydiving','See the northern lights','Scuba diving','Watch a match in a stadium']],
+['Where do you see us on a Sunday at 60?',['Morning walk together','Arguing over TV remote','Travelling','Cooking for grandkids']],
+['One skill to learn together?',['Dancing','Cooking','A new language','Music instrument']],
+['Ideal anniversary tradition?',['Same place every year','New city every year','Write letters','A big party']],
+['Dream business together?',['Café','Travel agency','Online store','Homestay in the hills']],
+['How do we celebrate big wins?',['Fancy dinner','Trip','Party with friends','Quiet night, just us']],
+['First big purchase together?',['House','Car','Trip abroad','Furniture and gadgets']],
+['What matters most in life?',['Family','Peace of mind','Success','Adventure']]
+]},
+funny:{name:'Funny',qs:[
+['Who would survive longer in a zombie movie?',['Me, obviously','You','Neither, first to go','Both, team work']],
+['Who is more dramatic?',['Me','You','Equally','Our families']],
+['Who takes longer to get ready?',['Me','You','Same','Depends on the event']],
+['Who would win a dance-off?',['Me','You','Nobody, we both dance badly','Our moms']],
+['Who steals the blanket at night?',['Me','You','Both','What blanket?']],
+['Who is more likely to cry at a movie?',['Me','You','Both, every time','Neither, stone hearts']],
+['Who is the bigger foodie?',['Me','You','Tie','Our stomachs decide']],
+['Who says sorry first?',['Me','You','Whoever is hungry first','Nobody, we just move on']],
+['Who would get lost in a mall?',['Me','You','Both, together','The mall would get lost']],
+['Who would be better at Bigg Boss?',['Me','You','Neither, too nice','Both, ultimate drama']],
+['Who is more stubborn?',['Me','You','Both, equally','Neither, we are angels']],
+['Who would forget an anniversary?',['Me','You','Neither, phone reminders','Both, oops']],
+['Who would win at antakshari?',['Me','You','Tie','Our aunties']],
+['Who sleeps through alarms?',['Me','You','Both','Alarms are optional']],
+['Who would eat the last slice?',['Me, no shame','You','We split it','We fight over it']],
+['Who talks more?',['Me','You','Equal','Our phones talk more']],
+['Who is the better driver?',['Me','You','Both terrible','Uber']],
+['Who would adopt every street dog?',['Me','You','Both','Already did']],
+['Who is more likely to sing in the shower?',['Me','You','Both, duets','Nobody admits it']],
+['Who is the bigger kid?',['Me','You','Both','Our inner child is fine']]
+]},
+spicy:{name:'Spicy 18+',adult:true,qs:[
+['Best place for a first kiss?',['Under the stars','In the rain','After a long drive','On the couch at home']],
+['What do you find most attractive?',['Confidence','A great smile','How they smell','The way they look at me']],
+['Ideal romantic night in?',['Candles and slow music','Cooking together','Movie and cuddles','A long bath together']],
+['Favourite kind of kiss?',['Soft and slow','A surprise kiss','Forehead kiss','Kisses on the neck']],
+['Favourite way to be touched?',['Holding hands','Hair being played with','Back hugs','Neck kisses']],
+['How do you like being flirted with?',['Cheesy lines','Long eye contact','Teasing texts','Little touches']],
+['Most romantic getaway?',['Private pool villa','Cabin in the mountains','Houseboat','Beach hut']],
+['Favourite way to be woken up?',['Kisses','Breakfast in bed','Cuddles','Let me sleep!']],
+['What gets you in the mood?',['Music','Compliments','A slow dance','A long kiss']],
+['Who usually makes the first move?',['Me','You','Depends on the day','We both pretend not to']],
+['Best time for romance?',['Late night','Lazy mornings','Rainy afternoons','Anytime']],
+['Pick a song for a slow dance',['Tum Hi Ho','Perfect','Raabta','Pehla Nasha']],
+['Biggest turn-off?',['Bad breath','Rudeness','Phone addiction','No effort']],
+['Favourite thing to hear in a whisper?',['I love you','You look gorgeous','I missed you','Come here']],
+['Your partner looks best in…',['Traditional wear','Formal clothes','Casual tee and jeans','Nothing at all']],
+['Dream honeymoon activity?',['Couples spa','Candlelit beach dinner','Never leaving the room','Adventure sports']],
+['Morning or night cuddles?',['Morning','Night','Both, always','Afternoon naps']],
+['Sexiest quality in a partner?',['Humour','Intelligence','Kindness','Confidence']],
+['Most romantic gesture?',['Surprise kiss in public','Handwritten note','Remembering small details','Planning a secret date']],
+['Where should our next date night be?',['Rooftop dinner','Long drive at night','Stay in, lights low','Somewhere new and fancy']]
+]}
+};
+const TALK_SPICY=['What is something I do that drives you crazy in a good way?','Describe the moment you found me most attractive.','What is a romantic fantasy date you have never told me about?','Where would you love to kiss me that we have not yet?','Which outfit of mine is your favourite, and why?','What is one thing you would like more of when we are close?','What is the most romantic thing I have ever done for you?','If we had a whole weekend alone, how would you plan it?','What is your favourite way for me to show affection?','What is a compliment about my looks you have never said out loud?','What is something new you would like us to try together as a couple?','When did you last miss me badly, and why?','What is your favourite memory of us being close?','What is one small touch from me that you love?','What is the most attractive thing about how I talk to you?'];
+TALK.spicy=TALK_SPICY;
+const LV={light:'Light',deep:'Deep',romantic:'Romantic',spicy:'Spicy 18+'};
+
 
 const RELAY=(new URLSearchParams(location.search).get('relay')||'https://ntfy.sh').replace(/\/$/,'');
 const shuffleIdx=n=>{const a=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -153,6 +270,7 @@ const heart=(apart)=>`<svg class="join${apart?' apart':''}" viewBox="0 0 180 160
   <g class="r"><path d="M90 150 C140 115 170 85 170 52 C170 28 152 10 128 10 C112 10 98 19 90 32 Z" fill="var(--b)"/></g></svg>`;
 
 /* ---------- state ---------- */
+let themePick='everyday',adultOK=store.get('tou-adult',false),askAdult=null;
 let room=null,me=null,idx=0,names=['',''],peerSeen=0,claims=[null,null],full=false,es=null,online=false,G=null,talkS=null,seen=new Set(),lenPick=10;
 const nm=i=>esc(names[i]||(i?'Partner':'Player 1'));
 const col=i=>i?'b':'a';
@@ -190,7 +308,7 @@ function handle(m,local){
     names[m.idx]=m.name||names[m.idx];
     if(!fromMe){const fresh=!peerSeen;peerSeen=Date.now();if(m.t==='hello'&&!local&&me)send({t:'ping',name:names[idx],idx})}
   }else if(m.t==='start'){
-    G={mode:m.mode,qs:m.qs,i:0,ans:{},score:[0,0],sync:0,done:false};talkS=null;
+    G={mode:m.mode,theme:THEMES[m.theme]?m.theme:'everyday',qs:m.qs,i:0,ans:{},score:[0,0],sync:0,done:false};talkS=null;
   }else if(m.t==='ans'&&G){
     (G.ans[m.i]=G.ans[m.i]||{})[m.idx]=m.k;
     const a=G.ans[m.i];
@@ -272,7 +390,16 @@ function lobby(){
     app.querySelector('#cp').onclick=async e=>{try{await navigator.clipboard.writeText(link);e.target.textContent='Copied!'}catch(err){e.target.textContent=link}};
     return;
   }
+  if(askAdult){
+    app.innerHTML=top()+`<div class="card center"><h2>Spicy 18+</h2><p class="sub">Flirty, romantic questions for adult couples. Not explicit, and either of you can skip any question.</p>
+    <div class="row"><button class="btn a" id="yes">We're both 18+</button></div><div class="row"><button class="btn ghost" id="no">Cancel</button></div></div>`;
+    bindTop();
+    app.querySelector('#yes').onclick=()=>{adultOK=true;store.set('tou-adult',true);const f=askAdult;askAdult=null;f()};
+    app.querySelector('#no').onclick=()=>{askAdult=null;if(themePick==='spicy')themePick='everyday';draw()};
+    return;
+  }
   app.innerHTML=top()+`<div class="card center"><h2>${nm(0)} &amp; ${nm(1)}</h2><p class="sub">You're connected! Either of you can pick a game.</p></div>
+  <label class="l" style="text-align:center">Question theme</label><div class="lv" style="justify-content:center">${Object.keys(THEMES).map(k=>`<button data-t="${k}" class="${themePick===k?'on':''}">${THEMES[k].name}</button>`).join('')}</div>
   <div class="len" role="group" aria-label="Questions">${[6,10,16].map(n=>`<button data-n="${n}" class="${lenPick===n?'on':''}">${n} questions</button>`).join('')}</div>
   <div class="modes">
     <button class="mode" data-m="guess"><span class="ico" style="background:var(--a)">?</span><span><b>Guess Me</b><span>One answers about themselves, the other guesses. Same time, two phones.</span></span></button>
@@ -280,15 +407,16 @@ function lobby(){
     <button class="mode" data-m="talk"><span class="ico" style="background:var(--ink);color:var(--bg)">“</span><span><b>Talk Cards</b><span>Questions to talk about on a call. Light, deep and romantic.</span></span></button>
   </div>`;
   bindTop();
+  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const k=b.dataset.t;const go=()=>{themePick=k;draw()};if(THEMES[k].adult&&!adultOK){askAdult=go;draw()}else go()});
   app.querySelectorAll('.len button').forEach(b=>b.onclick=()=>{lenPick=+b.dataset.n;app.querySelectorAll('.len button').forEach(x=>x.classList.toggle('on',x===b))});
   app.querySelectorAll('.mode').forEach(b=>b.onclick=()=>{
-    if(b.dataset.m==='talk')send({t:'talk',level:'light',n:0,order:{light:shuffleIdx(TALK.light.length),deep:shuffleIdx(TALK.deep.length),romantic:shuffleIdx(TALK.romantic.length)}});
-    else send({t:'start',mode:b.dataset.m,qs:shuffleIdx(Q.length).slice(0,lenPick)});
+    if(b.dataset.m==='talk')send({t:'talk',level:themePick==='spicy'?'spicy':'light',n:0,order:Object.fromEntries(Object.keys(TALK).map(l=>[l,shuffleIdx(TALK[l].length)]))});
+    else{const L=THEMES[themePick].qs.length;send({t:'start',mode:b.dataset.m,theme:themePick,qs:shuffleIdx(L).slice(0,Math.min(lenPick,L))})}
   });
 }
 
 function question(){
-  const i=G.i,q=Q[G.qs[i]],a=G.ans[i]||{},mine=a[idx],other=a[1-idx];
+  const i=G.i,q=THEMES[G.theme].qs[G.qs[i]],a=G.ans[i]||{},mine=a[idx],other=a[1-idx];
   if(a[0]!=null&&a[1]!=null)return reveal();
   let head,tag;
   if(G.mode==='guess'){
@@ -297,16 +425,18 @@ function question(){
     else{head=q[0].replace(/\?$/,'')+` — what will ${names[A]||'they'} pick?`;tag=`Guess ${nm(A)}'s answer`}
   }else{head=q[0];tag='Pick yours, secretly'}
   app.innerHTML=top()+`<div class="prog"><i style="width:${i/G.qs.length*100}%"></i></div>
-  <div class="card"><span class="stripe" style="background:var(--${col(idx)})"></span><div class="tag">Question ${i+1} of ${G.qs.length} · ${tag}</div><h2>${esc(head)}</h2>
+  <div class="card"><span class="stripe" style="background:var(--${col(idx)})"></span><div class="tag">${esc(THEMES[G.theme].name)} · ${i+1} of ${G.qs.length} · ${tag}</div><h2>${esc(head)}</h2>
   <div class="opts">${q[1].map((o,k)=>`<button class="opt${mine===k?' sel':''}" data-k="${k}" ${mine!=null?'disabled':''}><span class="k">${'ABCD'[k]}</span>${esc(o)}</button>`).join('')}</div>
+  <button class="x" id="skip" style="display:block;margin:14px auto 0">Skip this question</button>
   ${mine!=null?`<div class="wait"><span class="spin"></span>Waiting for ${nm(1-idx)}…</div>`:other!=null?`<div class="wait">${nm(1-idx)} has answered!</div>`:''}</div>`;
   bindTop();
   if(mine==null)app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>send({t:'ans',i,k:+b.dataset.k,idx}));
+  app.querySelector('#skip').onclick=()=>send({t:'next',i});
 }
 const YES=['You know each other so well!','Mind reader!','Perfect match!','Two hearts, one answer.','Nailed it!'];
 const NO=['Not quite! Tell each other why.','Ooh, a surprise. Explain yourselves!','Opposites attract, right?','Close one. Talk about it!','Now you know something new.'];
 function reveal(){
-  const i=G.i,q=Q[G.qs[i]],a=G.ans[i],hit=a.hit,A=i%2;
+  const i=G.i,q=THEMES[G.theme].qs[G.qs[i]],a=G.ans[i],hit=a.hit,A=i%2;
   const lab=p=>G.mode==='guess'?(p===A?nm(p)+' picked':nm(p)+' guessed'):nm(p)+' picked';
   const pick=p=>`<div style="border-color:var(--${col(p)})"><small style="color:var(--${col(p)})">${lab(p)}</small><b>${esc(q[1][a[p]])}</b></div>`;
   const vi=(G.qs[i]+i)%5;
@@ -333,17 +463,25 @@ function results(){
   app.innerHTML=top()+`<div class="card center">${heart(false)}<h2>${title}</h2><div class="big">${big}</div><div class="meter"><i style="width:${parseInt(big)}%"></i></div><p class="sub">${msg}</p>
   <div class="row"><button class="btn a" id="again">Play again</button></div><div class="row"><button class="btn ghost" id="mn">Pick another game</button></div></div>`;
   bindTop();
-  app.querySelector('#again').onclick=()=>send({t:'start',mode:G.mode,qs:shuffleIdx(Q.length).slice(0,n)});
+  app.querySelector('#again').onclick=()=>send({t:'start',mode:G.mode,theme:G.theme,qs:shuffleIdx(THEMES[G.theme].qs.length).slice(0,n)});
   app.querySelector('#mn').onclick=()=>send({t:'menu'});
 }
+function confirmAdultTalk(){
+  // inline confirm for talk cards
+  const ok=document.getElementById('adultok');
+  if(ok&&ok.checked){adultOK=true;store.set('tou-adult',true);return true}
+  const c=app.querySelector('.card');
+  if(c&&!ok)c.insertAdjacentHTML('afterend',`<label class="small" style="display:flex;gap:10px;align-items:center;justify-content:center;min-height:44px"><input type="checkbox" id="adultok" style="width:22px;height:22px"> We're both 18+. Tap Spicy again.</label>`);
+  return false;
+}
 function talk(){
-  const {level,n,order}=talkS,list=TALK[level],ord=order&&order[level]||[...list.keys()],q=list[ord[n%list.length]],who=n%2;
-  app.innerHTML=top()+`<div class="lv" role="tablist" style="margin-bottom:14px">${['light','deep','romantic'].map(l=>`<button class="${l===level?'on':''}" data-l="${l}" role="tab" aria-selected="${l===level}">${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}</div>
+  const {level,n,order}=talkS,list=TALK[level]||TALK.light,ord=order&&order[level]||[...list.keys()],q=list[ord[n%list.length]],who=n%2;
+  app.innerHTML=top()+`<div class="lv" role="tablist" style="margin-bottom:14px">${Object.keys(LV).map(l=>`<button class="${l===level?'on':''}" data-l="${l}" role="tab" aria-selected="${l===level}">${LV[l]}</button>`).join('')}</div>
   <div class="card"><span class="stripe" style="background:var(--${col(who)})"></span><div class="tag">${nm(who)} answers first · card ${n%list.length+1} of ${list.length}</div><h2>${esc(q)}</h2>
   <p class="sub" style="margin-top:14px">You both see this card. Talk on a call or by voice notes, then tap next.</p></div>
   <div class="row"><button class="btn ghost" id="pv" ${n?'':'disabled'}>Back</button><button class="btn ${who?'a':'b'}" id="nx">Next card</button></div>`;
   bindTop();
-  app.querySelectorAll('.lv button').forEach(b=>b.onclick=()=>send({t:'talk',level:b.dataset.l,n:0,order}));
+  app.querySelectorAll('.lv button').forEach(b=>b.onclick=()=>{const l=b.dataset.l,go=()=>send({t:'talk',level:l,n:0,order});if(l==='spicy'&&!adultOK){if(confirmAdultTalk())go()}else go()});
   app.querySelector('#nx').onclick=()=>send({t:'talk',level,n:n+1,order});
   app.querySelector('#pv').onclick=()=>{if(n)send({t:'talk',level,n:n-1,order})};
 }
