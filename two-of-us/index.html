@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e94b6a">
+<title>Two of Us</title>
+<meta name="description" content="A live game for two on two phones. Send the link, play together: guess each other's answers, see if you're on the same wavelength, or pull talk cards.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap">
+<style>
+/* VOICE: playful, warm, a little cheeky; never judging
+   IDEA: two halves of a heart, one on each phone, that join when you match
+   PICTURE: big question card; the reveal joins the two halves
+   COLOUR and TYPE: rose #e94b6a for one, saffron #f59f2a for the other, berry ink; Fredoka + Nunito
+   LAYOUT: one card per screen; names and link status on top, big choices below */
+:root{color-scheme:light dark;--bg:light-dark(#fff6f3,#1c0f16);--card:light-dark(#ffffff,#2a1621);--ink:light-dark(#3a1027,#fbe9ef);--mut:light-dark(#8a6474,#c9a7b6);--line:light-dark(#f2dde2,#40232f);--a:#e94b6a;--b:#f59f2a;--ok:#22a06b;--wa:#1faa59}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,h3{font-family:Fredoka,system-ui,sans-serif;line-height:1.08;margin:0}
+.wrap{max-width:560px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 16px 40px}
+button,a.btn{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--b);outline-offset:2px}
+.btn{min-height:54px;border:0;border-radius:18px;padding:0 22px;font:600 18px Fredoka,sans-serif;background:var(--ink);color:var(--bg);width:100%;display:flex;align-items:center;justify-content:center;gap:10px;text-decoration:none}
+.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
+.btn.a{background:var(--a);color:#fff}.btn.b{background:var(--b);color:#2b1600}.btn.wa{background:var(--wa);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;margin-top:12px}
+.hero{text-align:center;padding:12px 0 6px}
+.hero h1{font-size:clamp(40px,11vw,54px);font-weight:700}
+.hero p{color:var(--mut);margin:6px 0 0}
+label.l{font-size:13px;font-weight:700;color:var(--mut);display:block;margin:18px 0 4px}
+input.t{width:100%;min-height:52px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:inherit;font:600 17px Nunito,sans-serif;padding:0 14px}
+.modes{display:grid;gap:10px;margin-top:16px}
+.mode{display:grid;grid-template-columns:52px minmax(0,1fr);gap:14px;align-items:center;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:20px;padding:14px}
+.mode .ico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font:700 22px Fredoka,sans-serif;color:#fff}
+.mode b{font:600 20px Fredoka,sans-serif;display:block}
+.mode span{color:var(--mut);font-size:14px}
+.len{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+.len button{min-height:44px;padding:0 16px;border-radius:22px;border:2px solid var(--line);background:var(--card);font-weight:700;font-size:15px}
+.len button.on{border-color:var(--ink)}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.who{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{border-radius:20px;padding:4px 12px;font-weight:700;font-size:14px;color:#fff;white-space:nowrap}
+.chip.a{background:var(--a)}.chip.b{background:var(--b);color:#2b1600}.chip.t{background:var(--ink);color:var(--bg)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--ok);display:inline-block}
+.dot.off{background:#c33}
+.x{min-height:44px;padding:0 14px;border-radius:22px;border:2px solid var(--line);background:none;font-size:14px;font-weight:700}
+.prog{height:6px;border-radius:4px;background:var(--line);overflow:hidden;margin-bottom:18px}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--a),var(--b));transition:width .4s}
+.card{background:var(--card);border-radius:26px;padding:24px 20px;box-shadow:0 10px 40px rgba(120,20,60,.08);border:2px solid var(--line);position:relative;overflow:hidden}
+.card .tag{font-size:13px;font-weight:700;color:var(--mut);margin-bottom:8px}
+.card h2{font-size:clamp(26px,7vw,32px);font-weight:600;text-wrap:balance}
+.card .stripe{position:absolute;left:0;top:0;bottom:0;width:8px}
+.opts{display:grid;gap:10px;margin-top:20px}
+.opt{min-height:58px;border-radius:16px;border:2px solid var(--line);background:var(--bg);text-align:left;padding:10px 16px;font-weight:700;font-size:17px;display:flex;align-items:center;gap:12px}
+.opt .k{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--line);font:600 14px Fredoka,sans-serif}
+.opt.sel{border-color:var(--ink)}
+.opt:disabled{opacity:.55}
+.opt.sel:disabled{opacity:1}
+.wait{display:flex;gap:10px;align-items:center;justify-content:center;color:var(--mut);margin-top:16px;font-weight:700}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--a);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.join{width:180px;height:160px;margin:6px auto 10px;display:block}
+.join .l,.join .r{transition:transform .7s cubic-bezier(.3,1.4,.5,1)}
+.join.apart .l{transform:translateX(-26px) rotate(-8deg)}.join.apart .r{transform:translateX(26px) rotate(8deg)}
+.picks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:14px 0 18px;text-align:left}
+.picks div{border-radius:16px;padding:12px;background:var(--bg);border:2px solid var(--line)}
+.picks small{display:block;font-weight:700;font-size:13px}
+.picks b{font-size:16px}
+.center{text-align:center}
+.verdict{font:600 26px Fredoka,sans-serif}
+.sub{color:var(--mut);margin-top:4px}
+.meter{height:16px;border-radius:10px;background:var(--line);overflow:hidden;margin:12px 0 4px}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--a),var(--b));transition:width .6s}
+.big{font:700 clamp(56px,16vw,80px) Fredoka,sans-serif;line-height:1;margin:10px 0;background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lv{display:flex;gap:8px;flex-wrap:wrap}
+.lv button{min-height:40px;padding:0 14px;border-radius:20px;border:2px solid var(--line);background:var(--card);font-weight:700;font-size:14px}
+.lv button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.code{font:700 34px Fredoka,sans-serif;letter-spacing:4px;text-align:center;margin:10px 0}
+.small{font-size:13px;color:var(--mut);text-align:center;margin-top:16px}
+.err{color:#c33;font-weight:700;margin-top:10px;text-align:center}
+@media(prefers-reduced-motion:reduce){.join .l,.join .r,.prog i,.meter i{transition:none}.spin{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+{
+const app=document.getElementById('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const sess={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}};
+
+const Q=[
+['Perfect Sunday morning?',['Sleep till noon','Chai and a long chat','Early walk or workout','Brunch out somewhere']],
+['Chai or coffee?',['Kadak masala chai','Filter coffee','Cold coffee','Neither, just water']],
+['Dream holiday?',['Mountains in the snow','Beach and sunsets','A big foreign city','A quiet village homestay']],
+['Pick a movie night',['Romantic Bollywood','Thriller or mystery','Comedy, laugh till it hurts','Horror, hold me tight']],
+['Best kind of date?',['Fancy dinner','Long drive with music','Street food crawl','Cozy night in']],
+['Your love language?',['Sweet words','Hugs and cuddles','Little gifts','Doing things for me']],
+['After a long day you want…',['Silence and my phone','To talk it all out','Food. Lots of food.','A hug, nothing else']],
+['Pick a superpower',['Teleport anywhere','Read minds','Pause time','Fly']],
+['Go-to comfort food?',['Maggi','Rajma chawal','Pizza','Momos']],
+['How do you handle a fight?',['Talk it out right away','Need some space first','Make a joke to break it','Sulk, then pretend nothing happened']],
+['Weekend plan, honestly?',['Netflix marathon','Meet friends','Explore somewhere new','Clean and organise']],
+['Ideal pet?',['Dog','Cat','Fish, low drama','No pets, thank you']],
+['Morning person or night owl?',['Up with the sun','Night owl forever','Depends on the day','Always sleepy, both']],
+['Which gift would you love most?',['A handwritten letter','Something I hinted at','A surprise trip','Food, always food']],
+['Your role on a trip?',['The planner','The photographer','The snack carrier','The one who sleeps in the car']],
+['Pick a season',['Winter','Monsoon','Spring','Summer']],
+['Biggest pet peeve?',['Late replies','Loud chewing','Being late','Messy rooms']],
+['Dream home?',['Flat in a big city','House in the hills','Beach cottage','Farmhouse with land']],
+['Pick a song for a long drive',['Old Bollywood classics','Punjabi beats','English pop','Lo-fi and chill']],
+['When you are sick you want…',['To be left alone','To be fussed over','Home food and blankets','Just medicine and sleep']],
+['Favourite way to say sorry?',['Say it straight','Buy their favourite food','A long message','A hug and a silly face']],
+['Pick a dessert',['Gulab jamun','Ice cream','Chocolate cake','Rasmalai']],
+['What would you splurge on?',['Travel','Gadgets','Clothes and shoes','Eating out']],
+['Your text style?',['Long paragraphs','One word replies','Voice notes','Memes and reels']],
+['Ideal anniversary?',['Candlelight dinner','Trip somewhere new','Recreate our first date','Quiet day at home together']],
+['Which chore would you happily do?',['Cooking','Dishes','Laundry','Grocery shopping']],
+['If you won a lottery, first thing?',['Quit my job','Buy a house','Travel the world','Give to family']],
+['Best compliment to get?',['You look amazing','You are so smart','You make me laugh','I feel safe with you']],
+['Pick a game night game',['Ludo','Cards','Antakshari','Video games']],
+['What scares you most?',['Heights','Spiders and lizards','The dark','Public speaking']],
+['Breakfast pick?',['Aloo paratha','Poha','Toast and eggs','Skip breakfast']],
+['Who would win in a cook-off?',['Me, easily','You, sadly','A tie','We would both order in']],
+['Pick a way to relax',['Music and headphones','A long bath','Gaming or scrolling','Walk outside']],
+['What would you name a pet?',['Something human like Raju','Something cute like Momo','Something fancy like Duke','A food name like Biscuit']],
+['How do you plan a trip?',['Every hour scheduled','Rough plan, go with flow','Book tickets, wing the rest','Partner plans everything']],
+['Best time to talk deeply?',['Late at night','On a long drive','Over a meal','On a walk']],
+['Your shopping style?',['In and out in 10 minutes','Try everything on','Online only','Window shopping, buy nothing']],
+['Pick a hill station',['Manali','Shimla','Munnar','Darjeeling']],
+['What makes you feel most loved?',['Time together','Being remembered in small things','Being supported in big things','Physical affection']],
+['Pick a hobby to do together',['Cooking new recipes','Dancing','Trekking','Learning a language']]
+];
+const TALK={
+light:['What was your first impression of me, honestly?','What song reminds you of us?','What is the funniest thing that happened to us?','If we had a whole free day tomorrow, what would we do?','What is one food you could eat every day?','Which of my habits secretly makes you smile?','What would our couple name be?','What is the best trip we have taken, and why?','Which movie couple are we most like?','What is a small thing I do that you love?','If we opened a café together, what would it be called?','What is your favourite photo of us?'],
+deep:['When did you first feel really close to me?','What is something you have never told me but want to?','What is one dream you have not said out loud yet?','What does a perfect life look like for you in ten years?','What is something you are proud of that I might not know?','How can I support you better when you are stressed?','What is one fear you have about the future?','What did your parents teach you about love?','When do you feel most like yourself with me?','What is one thing you would like us to work on together?','What moment changed you the most in life?','What makes you feel truly heard?'],
+romantic:['What was the moment you knew you liked me?','Describe our perfect date, start to finish.','What is your favourite memory of us?','What do you find most attractive about me, besides looks?','What is a love song you would dedicate to me?','Where would you take me for a surprise trip?','What is one thing about me you would never change?','Write a three word poem about us, right now.','What is your favourite way to spend a lazy day with me?','What would you write in a letter to me on our anniversary?','If you could relive one day with me, which would it be?','What do you love most about how we are together?']
+};
+
+const RELAY=(new URLSearchParams(location.search).get('relay')||'https://ntfy.sh').replace(/\/$/,'');
+const shuffleIdx=n=>{const a=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const rid=n=>{const s='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let o='';const r=crypto.getRandomValues(new Uint8Array(n));for(const x of r)o+=s[x%s.length];return o};
+const heart=(apart)=>`<svg class="join${apart?' apart':''}" viewBox="0 0 180 160" aria-hidden="true">
+  <g class="l"><path d="M90 150 C40 115 10 85 10 52 C10 28 28 10 52 10 C68 10 82 19 90 32 Z" fill="var(--a)"/></g>
+  <g class="r"><path d="M90 150 C140 115 170 85 170 52 C170 28 152 10 128 10 C112 10 98 19 90 32 Z" fill="var(--b)"/></g></svg>`;
+
+/* ---------- state ---------- */
+let room=null,me=null,idx=0,names=['',''],peerSeen=0,claims=[null,null],full=false,es=null,online=false,G=null,talkS=null,seen=new Set(),lenPick=10;
+const nm=i=>esc(names[i]||(i?'Partner':'Player 1'));
+const col=i=>i?'b':'a';
+
+/* ---------- relay ---------- */
+function topic(){return 'twoofus-'+room.toLowerCase()}
+async function send(o){
+  o.from=me;o.mid=rid(8);
+  handle(o,true);
+  for(let k=0;k<3;k++){
+    try{const r=await fetch(RELAY+'/'+topic(),{method:'POST',body:JSON.stringify(o)});if(r.ok)return true}catch(e){}
+    await new Promise(r=>setTimeout(r,800*(k+1)));
+  }
+  online=false;draw();return false;
+}
+function connect(){
+  if(es)es.close();
+  es=new EventSource(RELAY+'/'+topic()+'/sse?since=12h');
+  es.onopen=()=>{online=true;draw()};
+  es.onerror=()=>{online=false;draw()};
+  es.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event!=='message')return;handle(JSON.parse(m.message),false)}catch(err){}};
+}
+
+/* ---------- message handling (both phones run the same rules) ---------- */
+function handle(m,local){
+  if(!m||!m.mid||seen.has(m.mid))return;seen.add(m.mid);
+  const fromMe=m.from===me;
+  // only the first two people in a room are players; anyone else is ignored
+  if(m.t==='hello'||m.t==='ping'){
+    if(m.idx!==0&&m.idx!==1)return;
+    if(claims[m.idx]==null)claims[m.idx]=m.from;
+    else if(claims[m.idx]!==m.from){if(fromMe){full=true;draw()}return}
+  }else if(m.from!==claims[0]&&m.from!==claims[1])return;
+  if(m.t==='hello'||m.t==='ping'){
+    names[m.idx]=m.name||names[m.idx];
+    if(!fromMe){const fresh=!peerSeen;peerSeen=Date.now();if(m.t==='hello'&&!local&&me)send({t:'ping',name:names[idx],idx})}
+  }else if(m.t==='start'){
+    G={mode:m.mode,qs:m.qs,i:0,ans:{},score:[0,0],sync:0,done:false};talkS=null;
+  }else if(m.t==='ans'&&G){
+    (G.ans[m.i]=G.ans[m.i]||{})[m.idx]=m.k;
+    const a=G.ans[m.i];
+    if(a[0]!=null&&a[1]!=null&&!a.scored){
+      a.scored=true;const hit=a[0]===a[1];a.hit=hit;
+      if(hit){if(G.mode==='sync')G.sync++;else G.score[1-(m.i%2)]++}
+    }
+  }else if(m.t==='next'&&G){
+    if(G.i===m.i){G.i++;if(G.i>=G.qs.length)G.done=true}
+  }else if(m.t==='talk'){
+    G=null;talkS={level:m.level,n:m.n,order:m.order||talkS?.order};
+  }else if(m.t==='menu'){G=null;talkS=null}
+  draw();
+}
+
+/* ---------- screens ---------- */
+function top(){
+  const dot=`<span class="dot${online&&peerSeen?'':' off'}" title="${online?'Connected':'Reconnecting'}"></span>`;
+  let chips;
+  if(G&&G.mode==='guess')chips=`<span class="chip a">${nm(0)} ${G.score[0]}</span><span class="chip b">${nm(1)} ${G.score[1]}</span>`;
+  else if(G)chips=`<span class="chip t">In sync ${G.sync}</span>`;
+  else chips=`<span class="chip a">${nm(0)}</span><span class="chip b">${nm(1)}</span>`;
+  return `<div class="bar"><div class="who">${dot}${chips}</div><button class="x" id="menu">Menu</button></div>`;
+}
+function bindTop(){const b=app.querySelector('#menu');if(b)b.onclick=()=>send({t:'menu'})}
+
+function home(){
+  app.innerHTML=`<div class="hero">${heart(false)}<h1>Two of Us</h1><p>A live game for two, on two phones. Send the link, play together.</p></div>
+  <label class="l" for="nm">Your name</label><input class="t" id="nm" maxlength="16" placeholder="Your name" value="${esc(store.get('tou-me',''))}">
+  <div class="row"><button class="btn a" id="mk">Create a game</button></div>
+  <p class="small">You'll get a link to send on WhatsApp. When your partner opens it, you're connected.</p>`;
+  app.querySelector('#mk').onclick=()=>{
+    const n=app.querySelector('#nm').value.trim();if(!n){app.querySelector('#nm').focus();return}
+    store.set('tou-me',n);room=rid(6);idx=0;names=[n,''];location.hash=room;begin();
+  };
+}
+function listen(){
+  connect();
+}
+function fullScreen(){
+  app.innerHTML=`<div class="hero">${heart(true)}<h1>Game is full</h1><p>${nm(0)} and ${nm(1)} are already playing in this room. Start your own game and invite someone!</p></div>
+  <div class="row"><button class="btn a" id="own">Create my own game</button></div>`;
+  app.querySelector('#own').onclick=()=>{location.hash='';location.reload()};
+}
+function joinScreen(){
+  app.innerHTML=`<div class="hero">${heart(false)}<h1>Two of Us</h1><p>You've been invited to play. Enter your name to join.</p></div>
+  <label class="l" for="nm">Your name</label><input class="t" id="nm" maxlength="16" placeholder="Your name" value="${esc(store.get('tou-me',''))}">
+  <div class="row"><button class="btn b" id="jn">Join the game</button></div>`;
+  app.querySelector('#jn').onclick=()=>{
+    const n=app.querySelector('#nm').value.trim();if(!n){app.querySelector('#nm').focus();return}
+    store.set('tou-me',n);
+    if(claims[1]){full=true;draw();return}
+    idx=1;names[1]=n;begin();
+  };
+}
+function begin(){
+  me=sess.get('tou-id-'+room)||rid(10);sess.set('tou-id-'+room,me);sess.set('tou-idx-'+room,idx);
+  if(!es)connect();
+  send({t:'hello',name:names[idx],idx});
+  draw();
+}
+
+function inviteLink(){return location.origin+location.pathname+'#'+room}
+function lobby(){
+  const has=names[1-idx]&&peerSeen;
+  if(!has){
+    const link=inviteLink(),msg=`Let's play Two of Us together! Tap to join me: ${link}`;
+    app.innerHTML=top()+`<div class="card center"><h2>Invite your partner</h2><p class="sub">Send this link. The game starts when they open it.</p>
+    <div class="code" aria-label="Room code">${esc(room)}</div>
+    <a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Send on WhatsApp</a>
+    <div class="row"><button class="btn ghost" id="cp">Copy link</button></div>
+    <div class="wait"><span class="spin"></span>Waiting for them to join…</div></div>
+    ${online?'':'<p class="err">Connecting… check your internet.</p>'}`;
+    bindTop();
+    app.querySelector('#cp').onclick=async e=>{try{await navigator.clipboard.writeText(link);e.target.textContent='Copied!'}catch(err){e.target.textContent=link}};
+    return;
+  }
+  app.innerHTML=top()+`<div class="card center"><h2>${nm(0)} &amp; ${nm(1)}</h2><p class="sub">You're connected! Either of you can pick a game.</p></div>
+  <div class="len" role="group" aria-label="Questions">${[6,10,16].map(n=>`<button data-n="${n}" class="${lenPick===n?'on':''}">${n} questions</button>`).join('')}</div>
+  <div class="modes">
+    <button class="mode" data-m="guess"><span class="ico" style="background:var(--a)">?</span><span><b>Guess Me</b><span>One answers about themselves, the other guesses. Same time, two phones.</span></span></button>
+    <button class="mode" data-m="sync"><span class="ico" style="background:var(--b)">=</span><span><b>Same Wavelength</b><span>Both pick at once, then reveal. Match to fill your in-sync meter.</span></span></button>
+    <button class="mode" data-m="talk"><span class="ico" style="background:var(--ink);color:var(--bg)">“</span><span><b>Talk Cards</b><span>Questions to talk about on a call. Light, deep and romantic.</span></span></button>
+  </div>`;
+  bindTop();
+  app.querySelectorAll('.len button').forEach(b=>b.onclick=()=>{lenPick=+b.dataset.n;app.querySelectorAll('.len button').forEach(x=>x.classList.toggle('on',x===b))});
+  app.querySelectorAll('.mode').forEach(b=>b.onclick=()=>{
+    if(b.dataset.m==='talk')send({t:'talk',level:'light',n:0,order:{light:shuffleIdx(TALK.light.length),deep:shuffleIdx(TALK.deep.length),romantic:shuffleIdx(TALK.romantic.length)}});
+    else send({t:'start',mode:b.dataset.m,qs:shuffleIdx(Q.length).slice(0,lenPick)});
+  });
+}
+
+function question(){
+  const i=G.i,q=Q[G.qs[i]],a=G.ans[i]||{},mine=a[idx],other=a[1-idx];
+  if(a[0]!=null&&a[1]!=null)return reveal();
+  let head,tag;
+  if(G.mode==='guess'){
+    const A=i%2;
+    if(idx===A){head=q[0];tag=`About you, ${nm(idx)}: your honest answer`}
+    else{head=q[0].replace(/\?$/,'')+` — what will ${names[A]||'they'} pick?`;tag=`Guess ${nm(A)}'s answer`}
+  }else{head=q[0];tag='Pick yours, secretly'}
+  app.innerHTML=top()+`<div class="prog"><i style="width:${i/G.qs.length*100}%"></i></div>
+  <div class="card"><span class="stripe" style="background:var(--${col(idx)})"></span><div class="tag">Question ${i+1} of ${G.qs.length} · ${tag}</div><h2>${esc(head)}</h2>
+  <div class="opts">${q[1].map((o,k)=>`<button class="opt${mine===k?' sel':''}" data-k="${k}" ${mine!=null?'disabled':''}><span class="k">${'ABCD'[k]}</span>${esc(o)}</button>`).join('')}</div>
+  ${mine!=null?`<div class="wait"><span class="spin"></span>Waiting for ${nm(1-idx)}…</div>`:other!=null?`<div class="wait">${nm(1-idx)} has answered!</div>`:''}</div>`;
+  bindTop();
+  if(mine==null)app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>send({t:'ans',i,k:+b.dataset.k,idx}));
+}
+const YES=['You know each other so well!','Mind reader!','Perfect match!','Two hearts, one answer.','Nailed it!'];
+const NO=['Not quite! Tell each other why.','Ooh, a surprise. Explain yourselves!','Opposites attract, right?','Close one. Talk about it!','Now you know something new.'];
+function reveal(){
+  const i=G.i,q=Q[G.qs[i]],a=G.ans[i],hit=a.hit,A=i%2;
+  const lab=p=>G.mode==='guess'?(p===A?nm(p)+' picked':nm(p)+' guessed'):nm(p)+' picked';
+  const pick=p=>`<div style="border-color:var(--${col(p)})"><small style="color:var(--${col(p)})">${lab(p)}</small><b>${esc(q[1][a[p]])}</b></div>`;
+  const vi=(G.qs[i]+i)%5;
+  app.innerHTML=top()+`<div class="prog"><i style="width:${(i+1)/G.qs.length*100}%"></i></div>
+  <div class="card center">${heart(true)}<div class="verdict">${hit?YES[vi]:NO[vi]}</div><div class="sub">${esc(q[0])}</div>
+  <div class="picks">${pick(0)}${pick(1)}</div>
+  ${G.mode==='guess'&&hit?`<p class="sub" style="margin-top:-6px">+1 point for ${nm(1-A)}</p>`:''}
+  <button class="btn" id="nx">${i+1>=G.qs.length?'See results':'Next question'}</button>
+  <p class="small">Either of you can tap next.</p></div>`;
+  bindTop();
+  if(hit)requestAnimationFrame(()=>requestAnimationFrame(()=>{const j=app.querySelector('.join');if(j)j.classList.remove('apart')}));
+  app.querySelector('#nx').onclick=()=>send({t:'next',i});
+}
+function results(){
+  const n=G.qs.length;let big,title,msg;
+  if(G.mode==='guess'){
+    const [a,b]=G.score,pct=Math.round((a+b)/n*100);big=pct+'%';
+    title=a===b?'A perfect tie!':`${a>b?nm(0):nm(1)} knows ${a>b?nm(1):nm(0)} best`;
+    msg=`${nm(0)} guessed ${a} right, ${nm(1)} guessed ${b} right. `+(pct>=75?'You two really know each other.':pct>=45?'Pretty good! A few surprises to talk about.':'Lots still to discover. That is the fun part.');
+  }else{
+    const pct=Math.round(G.sync/n*100);big=pct+'%';title='In sync';
+    msg=pct>=75?'Same wavelength, no doubt about it.':pct>=45?'Nicely in tune, with just enough difference to keep it interesting.':'Different tastes, more to share. Opposites make great teams.';
+  }
+  app.innerHTML=top()+`<div class="card center">${heart(false)}<h2>${title}</h2><div class="big">${big}</div><div class="meter"><i style="width:${parseInt(big)}%"></i></div><p class="sub">${msg}</p>
+  <div class="row"><button class="btn a" id="again">Play again</button></div><div class="row"><button class="btn ghost" id="mn">Pick another game</button></div></div>`;
+  bindTop();
+  app.querySelector('#again').onclick=()=>send({t:'start',mode:G.mode,qs:shuffleIdx(Q.length).slice(0,n)});
+  app.querySelector('#mn').onclick=()=>send({t:'menu'});
+}
+function talk(){
+  const {level,n,order}=talkS,list=TALK[level],ord=order&&order[level]||[...list.keys()],q=list[ord[n%list.length]],who=n%2;
+  app.innerHTML=top()+`<div class="lv" role="tablist" style="margin-bottom:14px">${['light','deep','romantic'].map(l=>`<button class="${l===level?'on':''}" data-l="${l}" role="tab" aria-selected="${l===level}">${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}</div>
+  <div class="card"><span class="stripe" style="background:var(--${col(who)})"></span><div class="tag">${nm(who)} answers first · card ${n%list.length+1} of ${list.length}</div><h2>${esc(q)}</h2>
+  <p class="sub" style="margin-top:14px">You both see this card. Talk on a call or by voice notes, then tap next.</p></div>
+  <div class="row"><button class="btn ghost" id="pv" ${n?'':'disabled'}>Back</button><button class="btn ${who?'a':'b'}" id="nx">Next card</button></div>`;
+  bindTop();
+  app.querySelectorAll('.lv button').forEach(b=>b.onclick=()=>send({t:'talk',level:b.dataset.l,n:0,order}));
+  app.querySelector('#nx').onclick=()=>send({t:'talk',level,n:n+1,order});
+  app.querySelector('#pv').onclick=()=>{if(n)send({t:'talk',level,n:n-1,order})};
+}
+
+let drawT=0;
+function draw(){
+  if(!room)return;
+  if(full){fullScreen();return}
+  if(!me)return;
+  cancelAnimationFrame(drawT);
+  drawT=requestAnimationFrame(()=>{
+    const f=document.activeElement&&document.activeElement.id;
+    if(talkS)talk();else if(G&&G.done)results();else if(G)question();else lobby();
+  });
+}
+setInterval(()=>{if(room&&!G&&!talkS)draw()},5000);
+
+/* ---------- start ---------- */
+const h=location.hash.replace('#','').toUpperCase();
+if(/^[A-Z0-9]{6}$/.test(h)){
+  room=h;const savedIdx=sess.get('tou-idx-'+room);
+  if(savedIdx!=null){idx=+savedIdx;names[idx]=store.get('tou-me','');begin()}else{joinScreen();listen()}
+}else home();
+addEventListener('hashchange',()=>{const n=location.hash.replace('#','').toUpperCase();if(n&&n!==room&&/^[A-Z0-9]{6}$/.test(n))location.reload()});
+}
+</script>
+</body>
+</html>
