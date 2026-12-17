@@ -87,6 +87,7 @@ input.t{width:100%;min-height:52px;border-radius:14px;border:2px solid var(--lin
 .err{color:#c33;font-weight:700;margin-top:10px;text-align:center}
 @media(prefers-reduced-motion:reduce){.join .l,.join .r,.prog i,.meter i{transition:none}.spin{animation:none}}
 </style>
+<script src="mqtt.min.js"></script>
 </head>
 <body>
 <div class="wrap" id="app"></div>
@@ -263,7 +264,9 @@ TALK.spicy=TALK_SPICY;
 const LV={light:'Light',deep:'Deep',romantic:'Romantic',spicy:'Spicy 18+'};
 
 
-const RELAY=(new URLSearchParams(location.search).get('relay')||'https://ntfy.sh').replace(/\/$/,'');
+// live messages go through a free public MQTT broker; ?relay= is for local testing
+const RELAY=new URLSearchParams(location.search).get('relay')||'wss://broker.emqx.io:8084/mqtt';
+const KEEP=48*3600;// game moves are kept by the broker for 48 hours, then deleted
 const shuffleIdx=n=>{const a=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const rid=n=>{const s='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let o='';const r=crypto.getRandomValues(new Uint8Array(n));for(const x of r)o+=s[x%s.length];return o};
 const heart=(apart)=>`<svg class="join${apart?' apart':''}" viewBox="0 0 180 160" aria-hidden="true">
@@ -272,27 +275,37 @@ const heart=(apart)=>`<svg class="join${apart?' apart':''}" viewBox="0 0 180 160
 
 /* ---------- state ---------- */
 let customs={},composing=false,draft={q:'',o:['','','','']},themePick='everyday',adultOK=store.get('tou-adult',false),askAdult=null;
-let room=null,me=null,idx=0,names=['',''],peerSeen=0,claims=[null,null],full=false,es=null,online=false,G=null,talkS=null,seen=new Set(),lenPick=10;
+let room=null,me=null,idx=0,names=['',''],peerSeen=0,claims=[null,null],full=false,es=null,online=false,lam=0,buf=null,G=null,talkS=null,seen=new Set(),lenPick=10;
 const nm=i=>esc(names[i]||(i?'Partner':'Player 1'));
 const col=i=>i?'b':'a';
 
 /* ---------- relay ---------- */
-function topic(){return 'twoofus-'+room.toLowerCase()}
-async function send(o,priv){
-  o.from=me;o.mid=rid(8);
+function topic(){return 'twoofus/v2/'+room.toLowerCase()}
+function send(o,priv){
+  o.from=me;o.mid=rid(8);o.n=++lam;
   handle(o,true);
-  for(let k=0;k<3;k++){
-    try{const r=await fetch(RELAY+'/'+topic()+(priv?'?cache=no':''),{method:'POST',body:JSON.stringify(o)});if(r.ok)return true}catch(e){}
-    await new Promise(r=>setTimeout(r,800*(k+1)));
-  }
-  online=false;draw();return false;
+  const body=JSON.stringify(o);
+  // private things (your own questions) are passed on live and never kept; game moves are kept so a late partner can catch up
+  const go=()=>es.publish(priv?topic()+'/live':topic()+'/m/'+o.mid,body,priv?{qos:1}:{qos:1,retain:true,properties:{messageExpiryInterval:KEEP}});
+  if(es&&es.connected)go();else{(send.q=send.q||[]).push(go);if(!es)connect()}
+  return true;
 }
+function deliver(m){if(typeof m.n==='number')lam=Math.max(lam,m.n);handle(m,false)}
 function connect(){
-  if(es)es.close();
-  es=new EventSource(RELAY+'/'+topic()+'/sse?since=12h');
-  es.onopen=()=>{online=true;draw()};
-  es.onerror=()=>{online=false;draw()};
-  es.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event!=='message')return;handle(JSON.parse(m.message),false)}catch(err){}};
+  if(typeof mqtt==='undefined'){online=false;draw();return}
+  if(es){try{if(es.connected){resub();return}es.reconnect();return}catch(e){}}
+  es=mqtt.connect(RELAY,{protocolVersion:5,clientId:'tou_'+rid(12),clean:true,keepalive:30,reconnectPeriod:2000,connectTimeout:10000});
+  es.on('connect',()=>{online=true;resub();const q=send.q||[];send.q=[];q.forEach(f=>f());draw()});
+  es.on('close',()=>{if(online){online=false;draw()}});
+  es.on('offline',()=>{online=false;draw()});
+  es.on('error',()=>{});
+  es.on('message',(t,p)=>{let m;try{m=JSON.parse(new TextDecoder().decode(p))}catch(e){return}if(!m||!m.mid)return;
+    if(buf)buf.push(m);else deliver(m)});
+}
+function resub(){
+  // saved moves arrive all at once and in any order: collect them briefly, then replay in the order they were made
+  buf=buf||[];
+  es.subscribe(topic()+'/#',{qos:1},()=>setTimeout(()=>{const b=buf||[];buf=null;b.sort((x,y)=>(x.n||0)-(y.n||0)||(x.mid<y.mid?-1:1)).forEach(deliver);draw()},700));
 }
 
 const ownList=()=>Object.values(customs).sort((a,b)=>a.at-b.at);
@@ -382,7 +395,7 @@ function joinScreen(){
 function begin(){
   me=sess.get('tou-id-'+room)||rid(10);sess.set('tou-id-'+room,me);sess.set('tou-idx-'+room,idx);
   store.set('tou-last',{room,idx,at:Date.now()});
-  if(!es)connect();
+  if(!es)connect();else resub();
   send({t:'hello',name:names[idx],idx});
   draw();
 }
