@@ -151,9 +151,9 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cHam"> Show hamlets (very small places)</label>
   <label class="chk"><input type="checkbox" id="cCity"> Show city areas and neighbourhoods</label>
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
-  <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
-  <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 14</p>
+  <div class="row"><button class="btn pri" id="bSave">Save area for offline use</button></div>
+  <p class="note" id="saveNote">Do this in the valley while you still have signal. Saves place names for 40 km and mountain outlines for 80 km (about 3 MB). Your saved area works with no internet, and the app opens without signal too.</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 15</p>
 </div>
 
 <div id="start">
@@ -325,16 +325,36 @@ function setPos(lat,lon,alt,acc){
 const TZ=10,TR=80,AST=.25,NR=1440,K=.13;// zoom, radius km, degrees per ray, rays, air refraction
 const TT={};let TER=null,terrBusy=null;
 function txy(lat,lon){const n=1<<TZ,sn=Math.sin(rad(lat));return[(lon+180)/360*n*256,(.5-Math.log((1+sn)/(1-sn))/(4*Math.PI))*n*256]}
+// elevation tiles are kept in the phone's storage, so mountains you have seen (or saved) work with no signal
+const TILEC='vf-tiles-v1',turl=(x,y)=>`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${TZ}/${x}/${y}.png`;
+async function tileRes(url){
+  let c=null;try{c=await caches.open(TILEC);const hit=await c.match(url);if(hit)return hit}catch(e){}
+  try{const r=await fetch(url,{mode:'cors'});if(!r.ok)return null;if(c)try{await c.put(url,r.clone())}catch(e){}return r}catch(e){return null}
+}
 function tile(x,y){
   const k=x+'/'+y;if(TT[k])return TT[k].p;
   const o=TT[k]={d:null};
-  o.p=new Promise(res=>{const im=new Image();im.crossOrigin='anonymous';
-    im.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
-      const px=g.getImageData(0,0,256,256).data,d=new Float32Array(65536);for(let i=0;i<65536;i++)d[i]=px[i*4]*256+px[i*4+1]+px[i*4+2]/256-32768;o.d=d}catch(e){}res()};
-    im.onerror=()=>{delete TT[k];res()};
-    im.src=`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${TZ}/${x}/${y}.png`});
+  o.p=(async()=>{
+    const r=await tileRes(turl(x,y));if(!r){delete TT[k];return}
+    try{
+      const bl=await r.blob();let im;
+      if(window.createImageBitmap)im=await createImageBitmap(bl);
+      else{im=new Image();const u=URL.createObjectURL(bl);await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=u})}
+      const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+      const px=g.getImageData(0,0,256,256).data,d=new Float32Array(65536);for(let i=0;i<65536;i++)d[i]=px[i*4]*256+px[i*4+1]+px[i*4+2]/256-32768;o.d=d;
+    }catch(e){delete TT[k]}
+  })();
   return o.p;
 }
+function tileList(lat,lon){
+  const dla=TR/111.32,dlo=TR/(111.32*Math.cos(rad(lat)));
+  const[x0,y0]=txy(lat+dla,lon-dlo),[x1,y1]=txy(lat-dla,lon+dlo),list=[];
+  for(let x=x0>>8;x<=x1>>8;x++)for(let y=y0>>8;y<=y1>>8;y++)list.push([x,y]);
+  const[cx,cy]=txy(lat,lon);list.sort((a,b)=>Math.hypot(a[0]*256+128-cx,a[1]*256+128-cy)-Math.hypot(b[0]*256+128-cx,b[1]*256+128-cy));
+  return list;
+}
+// keep storage in check: about 900 tiles (around 70 MB) at most, oldest dropped first
+async function trimTiles(){try{const c=await caches.open(TILEC),ks=await c.keys();for(let i=0;i<ks.length-900;i++)await c.delete(ks[i])}catch(e){}}
 function rawH(gx,gy){const t=TT[(gx>>8)+'/'+(gy>>8)];if(!t||!t.d)return NaN;return t.d[(gy&255)*256+(gx&255)]}
 function elev(lat,lon){
   const[fx,fy]=txy(lat,lon),x=Math.floor(fx),y=Math.floor(fy),u=fx-x,v=fy-y;
@@ -348,11 +368,7 @@ async function terrain(){
   if(TER&&dist(S.lat,S.lon,TER.lat,TER.lon)<400)return;
   if(terrBusy&&dist(S.lat,S.lon,terrBusy[0],terrBusy[1])<400)return;
   const lat=S.lat,lon=S.lon,me=terrBusy=[lat,lon];S.terr='load';status();
-  const dla=TR/111.32,dlo=TR/(111.32*Math.cos(rad(lat)));
-  const[x0,y0]=txy(lat+dla,lon-dlo),[x1,y1]=txy(lat-dla,lon+dlo),list=[];
-  for(let x=x0>>8;x<=x1>>8;x++)for(let y=y0>>8;y<=y1>>8;y++)list.push([x,y]);
-  // nearest tiles first, a few at a time
-  const[cx,cy]=txy(lat,lon);list.sort((a,b)=>Math.hypot(a[0]*256+128-cx,a[1]*256+128-cy)-Math.hypot(b[0]*256+128-cx,b[1]*256+128-cy));
+  const list=tileList(lat,lon);// nearest tiles first, a few at a time
   let i=0;await Promise.all([0,1,2,3,4,5].map(async()=>{while(i<list.length){const t=list[i++];await tile(t[0],t[1])}}));
   if(terrBusy!==me)return;
   const g0=elev(lat,lon);if(isNaN(g0)){terrBusy=null;S.terr='fail';status();return}
@@ -712,7 +728,9 @@ async function loadHere(){
   const NO=/constituency|railway|station|airport|village|town in|city in|city of|district|tehsil|block|panchayat|neighbourhood|suburb|locality|school|college|university|institute|hospital|company|bank|barrage|\bdam\b|hydro|power|stadium|office|road|highway|film|election|facility/i;
   const YES=/temple|mandir|\bmath\b|ashram|gurudwara|gurdwara|mosque|masjid|church|cathedral|monastery|gompa|shrine|dargah|tomb|fort|palace|haveli|monument|memorial|museum|national park|sanctuary|reserve|park\b|garden|lake|waterfall|falls|river|confluence|glacier|peak|mountain|valley|hill station|\bhills?\b|cave|bridge|jhula|ghat|viewpoint|meadow|bugyal|ski|zoo|beach|archaeolog|heritage|ruins|stepwell|baoli|tourist|attraction|art installation|\bpass\b|trek|pilgrimage|\bstupa\b|wildlife/i;
   o.sights=(o.geo||[]).filter(x=>{if(o.about&&x.title===o.about.t)return false;const t=x.desc||x.title;return !NO.test(t)&&YES.test(t)}).slice(0,12);
-  o.state='done';return o;
+  o.state='done';
+  if(!o.wx&&!o.geo.length&&!o.district){delete HERE[k];o.off=true}// nothing came through (no signal): try again next time
+  return o;
 }
 function hereLinks(o){
   const at=`${o.lat},${o.lon}`,q=s=>`https://www.google.com/maps/search/${encodeURIComponent(s)}/@${at},13z`;
@@ -733,6 +751,7 @@ function hereHTML(o){
   const sp=spot(),alt=S.alt!=null?Math.round(S.alt).toLocaleString()+' m above sea level':'';
   let h=`<p class="muted">${sp?'Pretending you are at':'You are in'}</p><h2>${esc(o.name||'Somewhere quiet')}</h2>
     <p class="sub">${[o.district,o.region].filter((v,i,a)=>v&&a.indexOf(v)===i&&v!==o.name).map(esc).join(', ')}${alt?' · '+alt:''}</p>`;
+  if(o.off)h+='<p class="muted" style="margin-top:16px">📵 No signal right now. Weather, place information and sightseeing need internet. Mountain outlines and saved place names still work.</p>';
   if(o.state==='load')return h+'<p class="muted" style="margin-top:20px">Finding out about this place…</p>'+hereLinks(o);
   const w=o.wx;
   if(w&&w.current){const c=w.current,d=w.daily||{};h+=`<h4>Weather now</h4><div class="wx"><b>${WICON(c.weather_code)} ${Math.round(c.temperature_2m)}°</b><div>${WMO[c.weather_code]||''}${d.temperature_2m_min?`<br><span class="muted">Today ${Math.round(d.temperature_2m_min[0])}° to ${Math.round(d.temperature_2m_max[0])}° · wind ${Math.round(c.wind_speed_10m)} km/h</span><br><span class="muted">Sunrise ${hm(d.sunrise[0])} · Sunset ${hm(d.sunset[0])}</span>`:''}</div></div>`}
@@ -795,12 +814,19 @@ for(const id of ['sLoc','sLoc0']){
 $('cFar').onchange=e=>{cfg.far=e.target.checked;saveCfg()};
 $('bSave').onclick=async()=>{
   if(S.lat==null){$('saveNote').textContent='Wait for your location first.';return}
-  $('saveNote').textContent='Downloading place names within 40 km…';
+  const lat=S.lat,lon=S.lon,note=t=>$('saveNote').textContent=t;
+  note('Downloading place names within 40 km…');
   S.center=null;await usePlaces(true,40);
-  $('saveNote').textContent=S.netErr?'Could not download: no internet connection.':`Saved ${S.places.length} places. They will work without signal.`;
+  if(S.netErr){note('Could not download: no internet connection.');return}
+  const n=S.places.length,list=tileList(lat,lon);let done=0,bad=0;
+  note(`Saved ${n} places. Now downloading mountain shapes (0 of ${list.length})…`);
+  let i=0;await Promise.all([0,1,2,3].map(async()=>{while(i<list.length){const t=list[i++];const r=await tileRes(turl(t[0],t[1]));if(!r)bad++;done++;note(`Saved ${n} places. Now downloading mountain shapes (${done} of ${list.length})…`)}}));
+  trimTiles();
+  note(bad?`Saved ${n} places and ${done-bad} of ${list.length} mountain pieces (weak signal). Tap again to finish.`:`Saved ${n} places and the mountain outlines for 80 km around. Both work without signal.`);
 };
 addEventListener('resize',()=>{lastTape=-999});
 }
+if('serviceWorker' in navigator&&location.protocol==='https:'||location.hostname==='localhost')navigator.serviceWorker&&navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
