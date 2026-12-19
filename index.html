@@ -26,6 +26,9 @@ a{color:inherit}
 #video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:linear-gradient(#5b7d8f,#a7b9a0 60%,#4d5e3f)}
 #terr{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 .tag.hid{opacity:.55}
+#pin{position:fixed;left:0;top:0;pointer-events:none;will-change:transform}
+#pin i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;border:3px solid var(--amber);background:rgba(0,0,0,.35);box-shadow:0 0 0 2px rgba(0,0,0,.4)}
+#pin b{position:absolute;left:0;bottom:12px;transform:translateX(-50%);background:var(--amber);color:#1b1206;border-radius:8px;padding:2px 8px;font-size:14px;white-space:nowrap}
 #layer{position:fixed;inset:0;overflow:hidden;touch-action:none}
 .tag{position:absolute;left:0;top:0;will-change:transform;pointer-events:auto}
 .tag .pill{background:rgba(16,32,26,.86);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.25);border-radius:9px;padding:5px 10px;line-height:20px;white-space:nowrap;transform:translateX(-50%);display:inline-block;position:relative}
@@ -89,6 +92,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 <video id="video" playsinline muted autoplay></video>
 <canvas id="terr" aria-hidden="true"></canvas>
 <div id="layer"></div>
+<div id="pin" hidden><b></b><i></i></div>
 <div id="cross"></div>
 <div id="tape"><div id="tapeIn"></div></div>
 <div id="hd">—</div>
@@ -116,7 +120,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <input type="range" id="rOff" min="-30" max="30" step="1">
   <p class="note">Point at a place you know. If its tag is off to one side, nudge this until it lines up.</p>
   <label class="chk"><input type="checkbox" id="cLines"> Draw mountain outlines</label>
-  <p class="note">Outlines and summits are worked out from free elevation data (about 3 MB the first time in a new area). If they sit a little off the real mountains, drag the screen to line them up.</p>
+  <p class="note">Outlines and summits are worked out from free elevation data (about 3 MB the first time in a new area). If they sit a little off the real mountains, drag the screen to line them up. Tap any mountain to see its height.</p>
   <div class="row"><button class="btn" id="bAlign">Reset line-up</button></div>
   <label class="chk"><input type="checkbox" id="cPeak"> Show mountain peaks and their height (up to 80 km away)</label>
   <label class="chk"><input type="checkbox" id="cHam"> Show hamlets (very small places)</label>
@@ -245,12 +249,33 @@ function startCompass(){
 }
 // drag to turn (fallback when there is no compass)
 let drag=null;
-$('layer').addEventListener('pointerdown',e=>{if(e.target.closest('.tag'))return;drag={x:e.clientX,y:e.clientY,h:S.heading||0,off:cfg.off,v:cfg.voff}});
+$('layer').addEventListener('pointerdown',e=>{if(e.target.closest('.tag'))return;drag={x:e.clientX,y:e.clientY,h:S.heading||0,off:cfg.off,v:cfg.voff,t:Date.now()}});
 window.addEventListener('pointermove',e=>{if(!drag)return;const pxd=innerWidth/cfg.fov;
   if(TER)cfg.voff=Math.round((drag.v+(drag.y-e.clientY)/pxd)*10)/10;
   const dx=(e.clientX-drag.x)/pxd;
   if(!S.compassOK)S.heading=(drag.h-dx+360)%360;else if(TER)cfg.off=Math.round((drag.off-dx)*10)/10;});
-window.addEventListener('pointerup',()=>{if(drag)saveCfg();drag=null});
+window.addEventListener('pointerup',e=>{
+  if(drag&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<10&&Date.now()-drag.t<500){
+    // a tap, not a drag: undo any tiny nudge and measure the spot under the finger
+    cfg.voff=drag.v;cfg.off=drag.off;if(!S.compassOK)S.heading=drag.h;drag=null;tapSpot(e.clientX,e.clientY);return}
+  if(drag)saveCfg();drag=null});
+// tap any mountain: find the ground your line of sight hits there, and its height
+function tapSpot(cx,cy){
+  if(!TER||S.heading==null){return}
+  const W=innerWidth,H=innerHeight,pxd=W/cfg.fov,h=(S.heading+cfg.off+360)%360;
+  const az=(h+(cx-W/2)/pxd+360)%360,ta=(H/2-cy)/pxd-cfg.voff+S.pitch;
+  const sa=Math.sin(rad(az)),ca=Math.cos(rad(az)),cl=Math.cos(rad(TER.lat));
+  let hit=null;
+  for(let k=0;k<=14&&!hit;k+=2){const want=ta-k/pxd;let d=40,max=-90;
+    while(d<TR*1000){const la=TER.lat+d*ca/111320,lo=TER.lon+d*sa/(111320*cl),e=elev(la,lo);
+      if(!isNaN(e)){const a=angle(e-TER.h0,d);if(a>max)max=a;if(a>=want){hit={lat:la,lon:lo,h:e,d,a};break}}
+      d+=Math.max(20,d*.004)}}
+  if(!hit){S.pin=null;$('pin').hidden=true;card(true);return}
+  // tapped close to a ridge line? use the top of that ridge
+  const rr=TER.rays[Math.round(az/AST)%NR];
+  for(const q of rr)if(Math.abs(q.d-hit.d)<Math.max(400,.08*hit.d)&&q.a>=hit.a-.05&&(q.a-ta)*pxd<16){const la=TER.lat+q.d*ca/111320,lo=TER.lon+q.d*sa/(111320*cl);hit={lat:la,lon:lo,h:q.h,d:q.d,a:q.a,ridge:true};break}
+  hit.b=az;S.pin=hit;S.sel=null;card(true);
+}
 
 /* ---------- GPS ---------- */
 function startGPS(){
@@ -324,7 +349,7 @@ async function terrain(){
     }
     await new Promise(r=>setTimeout(r,0));if(terrBusy!==me)return;
   }
-  TER={lat,lon,h0,rays,id:Math.random()};terrBusy=null;S.terr='';status();lastDraw='';
+  TER={lat,lon,h0,rays,id:Math.random()};S.pin=null;$('pin').hidden=true;terrBusy=null;S.terr='';status();lastDraw='';
 }
 // is this point in sight, and how high above the horizon?
 function sight(p){
@@ -502,7 +527,7 @@ function loop(){
     if(v){anchor=H/2-(v.a+cfg.voff-S.pitch)*pxd;hid=!v.vis;
       if(p!==shown&&(p.type==='peak'&&hid||anchor<top+30||anchor>H-40))continue}
     let el=els.get(p.id);
-    if(!el){el=document.createElement('div');el.className='tag '+p.type;el.innerHTML=`<div class="pill"><b>${esc(p.name)}</b><small></small><div class="stem"></div></div>`;el.onclick=()=>{S.sel=S.sel===p.id?null:p.id;card(true)};$('layer').append(el);els.set(p.id,el);el._w=0}
+    if(!el){el=document.createElement('div');el.className='tag '+p.type;el.innerHTML=`<div class="pill"><b>${esc(p.name)}</b><small></small><div class="stem"></div></div>`;el.onclick=()=>{S.pin=null;$('pin').hidden=true;S.sel=S.sel===p.id?null:p.id;card(true)};$('layer').append(el);els.set(p.id,el);el._w=0}
     el.querySelector('small').textContent=p.type==='peak'&&p.ele?Math.round(p.ele).toLocaleString()+' m · '+km(p.d):km(p.d);
     if(!el._w||frame%60===0)el._w=el.firstChild.offsetWidth||90;
     const w=el._w+6;
@@ -518,10 +543,19 @@ function loop(){
     el.hidden=false;
   }
   for(const [id,el] of els)if(!seen.has(id)){el.remove();els.delete(id)}
+  if(S.pin&&TER){const q=S.pin,x=W/2+diff(q.b,h)*pxd,y=H/2-(q.a+cfg.voff-S.pitch)*pxd,pe=$('pin');
+    pe.hidden=false;pe.style.transform=`translate(${x}px,${y}px)`;const t=Math.round(q.h).toLocaleString()+' m';if(pe.firstChild.textContent!==t)pe.firstChild.textContent=t}
   if(frame++%10===0)card();
 }
 let lastCard='';
 function card(force){
+  if(S.pin){const q=S.pin,dh=Math.round(q.h-(S.alt!=null?S.alt:TER?TER.h0:0));
+    const html=`<h2>${Math.round(q.h).toLocaleString()} m</h2>
+    <div class="meta">Height of the ${q.ridge?'ridge top':'spot'} you tapped · ${km(q.d)} away · ${Math.round(q.b)}° ${dir(q.b)}</div>
+    <div class="alt">${dh>0?dh.toLocaleString()+' m above you':(-dh).toLocaleString()+' m below you'} · from elevation data, accurate to about ±30 m. Tap another spot, or tap the sky to clear.</div>
+    <div class="row"><a class="btn pri" href="${gmaps(q)}" target="_blank" rel="noopener">Open in Google Maps</a><button class="btn" id="pinX">Clear</button></div>`;
+    if(html!==lastCard||force){$('card').innerHTML=html;lastCard=html;$('pinX').onclick=()=>{S.pin=null;$('pin').hidden=true;card(true)}}
+    $('card').hidden=false;return}
   const ps=visible(),h=(S.heading+cfg.off+360)%360;
   let p=S.sel&&ps.find(q=>q.id===S.sel);
   if(!p){S.sel=null;p=ps.filter(q=>Math.abs(diff(q.b,h))<6).sort((a,b)=>(Math.abs(diff(a.b,h))+a.d/4000)-(Math.abs(diff(b.b,h))+b.d/4000))[0]}
@@ -530,7 +564,7 @@ function card(force){
     const near=ps.length?ps.reduce((a,b)=>Math.abs(diff(a.b,h))<Math.abs(diff(b.b,h))?a:b):null;
     html=S.lat==null?`<div class="meta">Waiting for your location…</div>`:
       !ps.length?`<div class="meta">${S.loading?'Loading place names… this can take up to a minute.':S.netErr?esc(S.netErr)+(S.why&&S.why.length?'<div class="alt">'+S.why.map(esc).join('<br>')+'</div>':''):'No villages found within '+cfg.rad+' km. Try a larger search distance in Settings.'}</div>`:
-      `<div class="meta">Nothing straight ahead. Nearest in this direction: <b>${esc(near.name)}</b>, turn ${diff(near.b,h)>0?'right':'left'} ${Math.round(Math.abs(diff(near.b,h)))}°.</div>`;
+      `<div class="meta">Nothing straight ahead. Nearest in this direction: <b>${esc(near.name)}</b>, turn ${diff(near.b,h)>0?'right':'left'} ${Math.round(Math.abs(diff(near.b,h)))}°.${TER?'<div class="alt">Tip: tap any mountain to see how high it is.</div>':''}</div>`;
   }else{
     const dh=p.ele&&S.alt!=null?Math.round(p.ele-S.alt):null;
     if(p.type==='peak'){
