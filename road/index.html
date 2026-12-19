@@ -20,6 +20,8 @@
 html,body{margin:0;height:100%;background:var(--pine);color:var(--txt);font:16px/1.4 -apple-system,system-ui,Segoe UI,Roboto,sans-serif}
 .scr{display:none;position:fixed;inset:0;flex-direction:column;overflow:auto;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 16px)}
 .scr.on{display:flex}
+#home>*,#sum>*{flex-shrink:0}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.6)}
 h1{margin:0;font-size:26px;letter-spacing:.5px}h1 b{color:var(--blue)}
 h2{font-size:15px;color:var(--dim);font-weight:600;margin:22px 0 8px;text-transform:uppercase;letter-spacing:1px}
 p{margin:6px 0;color:var(--dim)}
@@ -129,8 +131,8 @@ const VEH={car:['🚗 Car',1],bus:['🚌 Bus',.8],bike:['🏍️ Two-wheeler',.7
 const MNT={hold:['Holder / dashboard',1],lap:['Lap / seat',.85],hand:['In hand',.75]};
 const LIM=[.6,1.1,1.8];               // m/s² (speed-normalised) borders between the 4 levels
 const SEGM=100, MINV=10/3.6, POTV=15/3.6, POTA=6;
-const TILE='https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-const ATTR='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+const TILE='https://tile.openstreetmap.org/{z}/{x}/{y}.png';   // free, no key; darkened with CSS
+const ATTR='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 let cfg=JSON.parse(localStorage.getItem('rp-cfg')||'{"veh":"car","mnt":"hold"}');
 const cat=r=>r<LIM[0]?0:r<LIM[1]?1:r<LIM[2]?2:3;
 const score=r=>Math.round(Math.max(0,Math.min(100,100-r*40)));
@@ -232,7 +234,7 @@ document.addEventListener('visibilitychange',()=>{if(!trip)return;
   if(document.visibilityState==='visible'){lock();warn('')}else saveCur()});
 
 function initMap(el){const m=L.map(el,{zoomControl:false,attributionControl:true,preferCanvas:true});
-  L.tileLayer(TILE,{attribution:ATTR,subdomains:'abcd',maxZoom:19}).addTo(m);m.attributionControl.setPrefix(false);m.setView([22.5,79],5);return m}
+  L.tileLayer(TILE,{attribution:ATTR,maxZoom:19}).addTo(m);m.attributionControl.setPrefix(false);m.setView([22.5,79],5);return m}
 
 async function begin(resumed){
   // iPhone asks permission for motion; this must happen straight from the tap
