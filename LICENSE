@@ -1,0 +1,14 @@
+Copyright (c) 2026 the owner of github.com/mnintermilan-coder. All rights reserved.
+
+Village Finder and Two of Us, including their code, design, text, question
+sets and logos, are proprietary. No part may be copied, modified, published,
+distributed, sublicensed or sold, in whole or in part, without the prior
+written permission of the copyright owner.
+
+Viewing the apps in a web browser does not grant any licence to their code.
+
+Third-party parts keep their own licences:
+- mqtt.js (two-of-us/mqtt.min.js): MIT licence, (c) MQTT.js contributors.
+- Map data (c) OpenStreetMap contributors, ODbL.
+- Elevation data: Mapzen/Tilezen terrain tiles on AWS Open Data (SRTM, NASA and others).
+- Text from Wikipedia, CC BY-SA. Weather from Open-Meteo, CC BY 4.0.
