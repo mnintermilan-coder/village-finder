@@ -41,6 +41,19 @@ a{color:inherit}
 .tag.peak .pill{background:rgba(22,40,70,.86);border-color:rgba(190,215,255,.45)}
 .tag.peak b::before{content:"▲ ";color:#cfe2ff;font-size:12px}
 .tag.peak .stem::after{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%);background:#cfe2ff}
+#hereBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 92px);background:rgba(12,22,18,.9);border:1px solid rgba(255,181,71,.6);border-radius:22px;padding:8px 14px;font-size:14px;font-weight:600;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hereBody h2{font-size:28px;color:var(--amber);line-height:1.1}
+#hereBody h4{font-size:13px;text-transform:uppercase;letter-spacing:.08em;opacity:.6;margin:22px 0 8px}
+#hereBody .sub{opacity:.8;margin-top:4px}
+#hereBody .wx{display:flex;gap:16px;align-items:center;background:rgba(255,255,255,.07);border-radius:14px;padding:12px 14px}
+#hereBody .wx b{font-size:30px}
+#hereBody .about{display:flex;gap:12px;line-height:1.45}
+#hereBody .about img{width:96px;height:96px;object-fit:cover;border-radius:12px;flex:none}
+#hereBody .sight{display:flex;justify-content:space-between;gap:10px;padding:11px 2px;border-bottom:1px solid rgba(255,255,255,.1);text-decoration:none}
+#hereBody .sight span:last-child{opacity:.7;white-space:nowrap;font-size:14px}
+#hereBody .links{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#hereBody .links .btn{font-size:14px}
+#hereBody .muted{opacity:.65;font-size:14px}
 #card .wiki{display:flex;gap:10px;margin-top:10px;font-size:14px;line-height:1.4;max-height:34vh;overflow:auto}
 #card .wiki img{width:72px;height:72px;object-fit:cover;border-radius:10px;flex:none}
 #card .wiki a{color:var(--amber);font-weight:600}
@@ -101,12 +114,15 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 <div id="hd">—</div>
 <div id="status"></div>
 <div id="tools">
+  <button id="bHere" aria-label="About this place" style="font-size:20px">📍</button>
   <button id="bShot" aria-label="Take a photo with the names on it" style="font-size:20px">📷</button>
   <button id="bList" aria-label="List of nearby places">List</button>
   <button id="bSet" aria-label="Settings">Set</button>
 </div>
 <div id="card" hidden></div>
 
+<button id="hereBar" hidden></button>
+<div class="sheet" id="hereSheet"><button class="x" data-close aria-label="Close">×</button><div id="hereBody"></div></div>
 <div class="sheet" id="shotSheet"><button class="x" data-close aria-label="Close">×</button><h3>Your photo</h3>
 <p class="note">Press and hold the photo, then choose <b>Save to Photos</b>. Or use the button to share it.</p>
 <img id="shotImg" alt="Photo with mountain and village names" style="width:100%;border-radius:12px;margin:10px 0;-webkit-touch-callout:default">
@@ -137,7 +153,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 13</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 14</p>
 </div>
 
 <div id="start">
@@ -666,6 +682,77 @@ function wikiHTML(p){
   const x=w.x.length>260?w.x.slice(0,w.x.lastIndexOf(' ',250))+'…':w.x;
   return`<div class="wiki">${w.img?`<img src="${esc(w.img)}" alt="" onerror="this.remove()">`:''}<div>${esc(x)} <a href="${esc(w.u)}" target="_blank" rel="noopener">Read more on Wikipedia</a></div></div>`;
 }
+
+/* ---------- about where you are ---------- */
+const HERE={};let hereShown=null;
+const WMO={0:'Clear',1:'Mostly clear',2:'Partly cloudy',3:'Cloudy',45:'Fog',48:'Fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Rain showers',81:'Rain showers',82:'Heavy showers',85:'Snow showers',86:'Snow showers',95:'Thunderstorm',96:'Thunderstorm, hail',99:'Thunderstorm, hail'};
+const WICON=c=>c===0||c===1?'☀️':c===2?'⛅':c===3?'☁️':c<50?'🌫️':c<70||c>=80&&c<83?'🌧️':c<80||c>=85&&c<90?'❄️':'⛈️';
+const hm=t=>t?t.slice(11,16):'';
+function nearKey(){return S.lat==null?null:(Math.round(S.lat*50)/50)+','+(Math.round(S.lon*50)/50)}// about 2 km cells
+async function loadHere(){
+  const k=nearKey();if(!k)return null;if(HERE[k])return HERE[k];
+  const lat=S.lat,lon=S.lon,o=HERE[k]={lat,lon,state:'load'};
+  const ll=`latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`;
+  const jobs=[
+    // place name, district and state
+    wjson(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=14&accept-language=en`).then(j=>{const a=j.address||{};
+      o.name=a.village||a.town||a.city||a.hamlet||a.suburb||a.municipality||a.county||j.name||'';o.district=a.state_district||a.county||'';o.region=a.state||'';o.country=a.country||''}).catch(()=>{}),
+    // weather now and today
+    wjson(`https://api.open-meteo.com/v1/forecast?${ll}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1`).then(j=>{o.wx=j}).catch(()=>{}),
+    // famous places with an article within 10 km
+    wjson(`https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}%7C${lon}&gsradius=10000&gslimit=40&format=json&origin=*`).then(j=>{o.geo=(j.query&&j.query.geosearch)||[]}).catch(()=>{o.geo=[]})];
+  await Promise.all(jobs);
+  if(!o.name){const n=S.places.filter(p=>p.type!=='peak').map(p=>({p,d:dist(lat,lon,p.lat,p.lon)})).sort((a,b)=>a.d-b.d)[0];if(n)o.name=n.p.name}
+  // the place itself: its own article, if it is really this place
+  const cand=[o.name,o.name&&o.district?o.name+', '+o.district:'',o.name&&o.region?o.name+', '+o.region:''].filter(Boolean);
+  const g=(o.geo||[]).find(x=>o.name&&x.title.toLowerCase().startsWith(o.name.toLowerCase()));if(g)cand.unshift(g.title);
+  for(const t of cand){try{const j=await summary('en',t);if(j&&j.coordinates&&dist(lat,lon,j.coordinates.lat,j.coordinates.lon)<25000){o.about={t:j.title,x:j.extract,img:j.thumbnail&&j.thumbnail.source,u:j.content_urls&&(j.content_urls.mobile||j.content_urls.desktop).page};break}}catch(e){}}
+  const skip=/^List of|district$|constituency|railway station|airport|\bdam\b|hydro|power (plant|station|project)|school|college|university|hospital|police|bank\b|company|\(film\)/i;
+  o.sights=(o.geo||[]).filter(x=>!(o.about&&x.title===o.about.t)&&!skip.test(x.title)).slice(0,12);
+  o.state='done';return o;
+}
+function hereLinks(o){
+  const at=`${o.lat},${o.lon}`,q=s=>`https://www.google.com/maps/search/${encodeURIComponent(s)}/@${at},13z`;
+  const nm=o.name||'';
+  return`<h4>Stay</h4><div class="links">
+    <a class="btn pri" href="${q('hotels')}" target="_blank" rel="noopener">🏨 Hotels nearby</a>
+    <a class="btn" href="https://www.booking.com/searchresults.html?ss=${encodeURIComponent(nm||at)}&latitude=${o.lat}&longitude=${o.lon}" target="_blank" rel="noopener">Booking.com</a>
+    <a class="btn" href="${q('homestay')}" target="_blank" rel="noopener">🏡 Homestays</a>
+    <a class="btn" href="${q('restaurants')}" target="_blank" rel="noopener">🍲 Places to eat</a></div>
+  <h4>Useful nearby</h4><div class="links">
+    <a class="btn" href="${q('hospital')}" target="_blank" rel="noopener">🏥 Hospital</a>
+    <a class="btn" href="${q('petrol pump')}" target="_blank" rel="noopener">⛽ Petrol pump</a>
+    <a class="btn" href="${q('ATM')}" target="_blank" rel="noopener">🏧 ATM</a>
+    <a class="btn" href="${q('things to do')}" target="_blank" rel="noopener">🧭 Things to do</a></div>`;
+}
+function hereHTML(o){
+  if(!o)return'<p class="muted">Waiting for your location…</p>';
+  const sp=spot(),alt=S.alt!=null?Math.round(S.alt).toLocaleString()+' m above sea level':'';
+  let h=`<p class="muted">${sp?'Pretending you are at':'You are in'}</p><h2>${esc(o.name||'Somewhere quiet')}</h2>
+    <p class="sub">${[o.district,o.region].filter((v,i,a)=>v&&a.indexOf(v)===i&&v!==o.name).map(esc).join(', ')}${alt?' · '+alt:''}</p>`;
+  if(o.state==='load')return h+'<p class="muted" style="margin-top:20px">Finding out about this place…</p>'+hereLinks(o);
+  const w=o.wx;
+  if(w&&w.current){const c=w.current,d=w.daily||{};h+=`<h4>Weather now</h4><div class="wx"><b>${WICON(c.weather_code)} ${Math.round(c.temperature_2m)}°</b><div>${WMO[c.weather_code]||''}${d.temperature_2m_min?`<br><span class="muted">Today ${Math.round(d.temperature_2m_min[0])}° to ${Math.round(d.temperature_2m_max[0])}° · wind ${Math.round(c.wind_speed_10m)} km/h</span><br><span class="muted">Sunrise ${hm(d.sunrise[0])} · Sunset ${hm(d.sunset[0])}</span>`:''}</div></div>`}
+  if(o.about){const a=o.about,x=a.x.length>600?a.x.slice(0,a.x.lastIndexOf(' ',580))+'…':a.x;
+    h+=`<h4>What it's known for</h4><div class="about">${a.img?`<img src="${esc(a.img)}" alt="" onerror="this.remove()">`:''}<div>${esc(x)} <a href="${esc(a.u)}" target="_blank" rel="noopener" style="color:var(--amber);font-weight:600">Read more</a></div></div>`}
+  else h+=`<h4>What it's known for</h4><p class="muted">No Wikipedia article for this exact spot. The places below are the best-known ones around you.</p>`;
+  h+=`<h4>Sightseeing nearby</h4>`+(o.sights&&o.sights.length?o.sights.map(x=>`<a class="sight" href="https://en.m.wikipedia.org/wiki/${encodeURIComponent(x.title.replace(/ /g,'_'))}" target="_blank" rel="noopener"><span><b>${esc(x.title)}</b></span><span>${km(x.dist)} ${dir(bearing(o.lat,o.lon,x.lat,x.lon))}</span></a>`).join(''):'<p class="muted">Nothing famous listed within 10 km. Try “Things to do” below.</p>');
+  return h+hereLinks(o)+'<p class="muted" style="margin-top:18px">Place names © OpenStreetMap (Nominatim) · Weather by Open-Meteo · Text from Wikipedia (CC BY-SA)</p>';
+}
+async function openHere(){
+  $('hereBody').innerHTML=hereHTML(HERE[nearKey()]||(S.lat!=null?{lat:S.lat,lon:S.lon,state:'load'}:null));openSheet('hereSheet');
+  const o=await loadHere();if($('hereSheet').classList.contains('open'))$('hereBody').innerHTML=hereHTML(o);
+}
+$('bHere').onclick=openHere;
+$('hereBar').onclick=()=>{$('hereBar').hidden=true;openHere()};
+// when you arrive somewhere new, offer a short "you're in …" banner
+setInterval(async()=>{
+  const k=nearKey();if(!k||$('start').style.display!=='none')return;
+  if(hereShown&&dist(S.lat,S.lon,hereShown[0],hereShown[1])<5000)return;hereShown=[S.lat,S.lon];
+  const o=await loadHere();if(!o||nearKey()!==k)return;
+  $('hereBar').textContent=`📍 You're in ${o.name||'a new place'} · tap to explore`;$('hereBar').hidden=false;
+  clearTimeout($('hereBar')._t);$('hereBar')._t=setTimeout(()=>{$('hereBar').hidden=true},12000);
+},3000);
 
 /* ---------- list & settings ---------- */
 function openSheet(id){$(id).classList.add('open')}
