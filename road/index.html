@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<!-- (c) 2026 the owner of github.com/mnintermilan-coder. All rights reserved. See LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070a12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Road Pulse">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="leaflet.css">
+<title>Road Pulse</title>
+<style>
+:root{--pine:#070a12;--panel:#0d1322;--blue:#3d7bff;--deep:#1d4fd8;--line:rgba(140,170,255,.22);--txt:#e8eeff;--dim:#8d9bc0;
+--c0:#22c55e;--c1:#eab308;--c2:#f97316;--c3:#ef4444}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--pine);color:var(--txt);font:16px/1.4 -apple-system,system-ui,Segoe UI,Roboto,sans-serif}
+.scr{display:none;position:fixed;inset:0;flex-direction:column;overflow:auto;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 16px)}
+.scr.on{display:flex}
+h1{margin:0;font-size:26px;letter-spacing:.5px}h1 b{color:var(--blue)}
+h2{font-size:15px;color:var(--dim);font-weight:600;margin:22px 0 8px;text-transform:uppercase;letter-spacing:1px}
+p{margin:6px 0;color:var(--dim)}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700;color:#fff;background:linear-gradient(180deg,var(--blue),var(--deep));margin-top:12px}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:600;font-size:16px;padding:13px}
+.btn.red{background:linear-gradient(180deg,#ef4444,#b91c1c)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--txt);border-radius:999px;padding:10px 14px;font-size:15px}
+.chip.on{border-color:var(--blue);background:rgba(61,123,255,.18)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:10px}
+.trip{display:flex;align-items:center;gap:12px}
+.trip .sc{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:18px;color:#000}
+.trip .t{flex:1}.trip small{color:var(--dim)}
+.logo{width:44px;height:44px;border-radius:11px;vertical-align:middle;margin-right:10px}
+#live{padding:0}
+#map{flex:1;min-height:200px;background:#0b0f1a}
+.top{padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:var(--pine);border-bottom:1px solid var(--line)}
+.meter{display:flex;align-items:center;gap:14px}
+.dot{width:74px;height:74px;border-radius:50%;background:#333;display:grid;place-items:center;font-weight:800;font-size:22px;color:#000;transition:background .4s}
+.lab{font-size:26px;font-weight:800}
+.sub{color:var(--dim);font-size:14px}
+.stats{display:flex;justify-content:space-between;margin-top:10px;text-align:center}
+.stats div{flex:1}.stats b{display:block;font-size:20px}.stats span{font-size:12px;color:var(--dim)}
+.bar{height:8px;border-radius:4px;background:#1a2133;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blue);width:0;transition:width .15s}
+.bot{padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);background:var(--pine);border-top:1px solid var(--line)}
+.bot .btn{margin-top:0}
+.warn{background:rgba(234,179,8,.12);border:1px solid rgba(234,179,8,.4);color:#fde68a;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:8px;display:none}
+.mix{display:flex;height:16px;border-radius:8px;overflow:hidden;margin:10px 0}
+.leg{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:14px}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.big{font-size:54px;font-weight:800;line-height:1}
+#smap{height:240px;border-radius:14px;margin-top:10px;border:1px solid var(--line)}
+a{color:var(--blue)}
+.leaflet-container{background:#0b0f1a}
+.leaflet-control-attribution{background:rgba(7,10,18,.7)!important;color:#8d9bc0!important;font-size:10px}
+.leaflet-control-attribution a{color:#9db7ff!important}
+.foot{margin-top:auto;padding-top:24px;font-size:12px;color:#5b678a;text-align:center}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<section class="scr on" id="home">
+  <div><img class="logo" src="icon-192.png" alt=""><h1 style="display:inline">Road <b>Pulse</b></h1></div>
+  <p>Measures how bumpy the road is while you travel, and paints it on a map: green smooth, yellow okay, orange rough, red very bad.</p>
+  <div id="resume" class="card" style="display:none">
+    <b>A trip was left running.</b>
+    <div class="row"><button class="btn" id="bRes">Continue it</button><button class="btn ghost" id="bResSave">Save &amp; close</button></div>
+  </div>
+  <h2>I am in a</h2>
+  <div class="chips" id="veh"></div>
+  <h2>Phone is</h2>
+  <div class="chips" id="mnt"></div>
+  <button class="btn" id="bStart">▶ Start trip</button>
+  <p style="font-size:13px">Keep the app open with the screen on. Best results: phone resting still (holder, dashboard or lap), not in your hand.</p>
+  <h2>Past trips</h2>
+  <div id="trips"><p>No trips yet.</p></div>
+  <div class="foot">Road Pulse · works out bumps on your phone, nothing is uploaded.<br><a href="../">Village Finder</a> · <a href="../two-of-us/">Two of Us</a></div>
+</section>
+
+<!-- LIVE -->
+<section class="scr" id="live">
+  <div class="top">
+    <div class="meter">
+      <div class="dot" id="dot">–</div>
+      <div><div class="lab" id="lab">Starting…</div><div class="sub" id="sub">Waiting for GPS</div></div>
+    </div>
+    <div class="bar"><i id="shake"></i></div>
+    <div class="stats">
+      <div><b id="sSpd">0</b><span>km/h</span></div>
+      <div><b id="sDist">0.0</b><span>km</span></div>
+      <div><b id="sPot">0</b><span>big bumps</span></div>
+      <div><b id="sTime">0:00</b><span>time</span></div>
+    </div>
+    <div class="warn" id="warn"></div>
+  </div>
+  <div id="map"></div>
+  <div class="bot row">
+    <button class="btn ghost" id="bMark">⚠ Mark bump</button>
+    <button class="btn red" id="bEnd">■ End trip</button>
+  </div>
+</section>
+
+<!-- SUMMARY -->
+<section class="scr" id="sum">
+  <div class="row" style="align-items:center"><h1 id="sumT" style="flex:3">Trip</h1><button class="btn ghost" id="bBack" style="flex:1;margin:0">Close</button></div>
+  <div class="card" style="text-align:center">
+    <div class="big" id="sumScore">–</div>
+    <div id="sumLab" style="font-weight:700;margin-top:4px"></div>
+    <p id="sumMeta"></p>
+  </div>
+  <div class="card"><div class="mix" id="sumMix"></div><div class="leg" id="sumLeg"></div></div>
+  <div id="smap"></div>
+  <div class="card" id="sumWorst"></div>
+  <div class="row"><button class="btn" id="bShare">Share picture</button><button class="btn ghost" id="bDel" style="margin-top:12px">Delete</button></div>
+  <p style="font-size:12px;margin-top:14px">Scores compare roads on the same vehicle and phone position. A different bus or holder will give slightly different numbers.</p>
+</section>
+
+<script src="leaflet.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const CAT=[['Smooth','#22c55e'],['Okay','#eab308'],['Rough','#f97316'],['Very bad','#ef4444']];
+const VEH={car:['🚗 Car',1],bus:['🚌 Bus',.8],bike:['🏍️ Two-wheeler',.7],auto:['🛺 Auto',.7]};
+const MNT={hold:['Holder / dashboard',1],lap:['Lap / seat',.85],hand:['In hand',.75]};
+const LIM=[.6,1.1,1.8];               // m/s² (speed-normalised) borders between the 4 levels
+const SEGM=100, MINV=10/3.6, POTV=15/3.6, POTA=6;
+const TILE='https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+const ATTR='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+let cfg=JSON.parse(localStorage.getItem('rp-cfg')||'{"veh":"car","mnt":"hold"}');
+const cat=r=>r<LIM[0]?0:r<LIM[1]?1:r<LIM[2]?2:3;
+const score=r=>Math.round(Math.max(0,Math.min(100,100-r*40)));
+function show(id){document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));if(id!=='live')setTimeout(()=>map&&map.invalidateSize(),50)}
+function hav(a,b){const R=6371e3,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,
+  h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+const fmtT=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
+const bumps=k=>k+(k===1?' big bump':' big bumps');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---- choices ----
+function chips(el,obj,key){el.innerHTML='';for(const k in obj){const b=document.createElement('button');b.className='chip'+(cfg[key]===k?' on':'');b.textContent=obj[k][0];
+  b.onclick=()=>{cfg[key]=k;localStorage.setItem('rp-cfg',JSON.stringify(cfg));chips(el,obj,key)};el.appendChild(b)}}
+chips($('veh'),VEH,'veh');chips($('mnt'),MNT,'mnt');
+
+// ---- stored trips ----
+const getTrips=()=>{try{return JSON.parse(localStorage.getItem('rp-trips')||'[]')}catch(e){return[]}};
+function putTrips(t){try{localStorage.setItem('rp-trips',JSON.stringify(t))}catch(e){t.shift();if(t.length)putTrips(t)}}
+function listTrips(){const t=getTrips(),el=$('trips');if(!t.length){el.innerHTML='<p>No trips yet.</p>';return}
+  el.innerHTML='';t.slice().reverse().forEach(tr=>{const s=sumOf(tr),d=document.createElement('div');d.className='card trip';
+    d.innerHTML=`<div class="sc" style="background:${CAT[cat(s.avg)][1]}">${s.score}</div><div class="t"><b>${esc(tr.name)}</b><br><small>${new Date(tr.t0).toLocaleDateString(undefined,{day:'numeric',month:'short'})} · ${(s.dist/1000).toFixed(1)} km · ${bumps(s.pots)}</small></div><span>›</span>`;
+    d.onclick=()=>openSum(tr);el.appendChild(d)})}
+
+// ---- trip summary maths ----
+function sumOf(tr){const by=[0,0,0,0];let dist=0,w=0,worst=null;
+  for(const s of tr.segs){by[s.c]+=s.d;dist+=s.d;w+=s.r*s.d}
+  // worst 1 km stretch (sliding window over segments)
+  let i=0,acc=0,accd=0;for(let j=0;j<tr.segs.length;j++){acc+=tr.segs[j].r*tr.segs[j].d;accd+=tr.segs[j].d;
+    while(accd-tr.segs[i].d>=1000){acc-=tr.segs[i].r*tr.segs[i].d;accd-=tr.segs[i].d;i++}
+    if(accd>=500&&(!worst||acc/accd>worst.r))worst={r:acc/accd,a:i,b:j}}
+  const avg=dist?w/dist:0;return{by,dist,avg,score:dist?score(avg):0,pots:tr.pots.length,worst}}
+
+// ---- live trip state ----
+let motionOK=true,trip=null,map=null,tl=null,lastFix=null,spd=0,watch=null,tick=null,wake=null,gotMotion=false;
+let g=null,sq=0,n=0,pk=0,lastPot=0,seg=null,segLines=[],potDots=[],me=null,secR=[],hist=[];
+function newTrip(){const d=new Date();return{id:Date.now(),t0:Date.now(),dur:0,veh:cfg.veh,mnt:cfg.mnt,
+  name:d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})+', '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),segs:[],pots:[],path:[]}}
+
+function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;gotMotion=true;
+  const v=[a.x,a.y,a.z];if(!g){g=v.slice();return}
+  for(let k=0;k<3;k++)g[k]+=.02*(v[k]-g[k]);
+  const gl=Math.hypot(g[0],g[1],g[2])||1;
+  const up=((v[0]-g[0])*g[0]+(v[1]-g[1])*g[1]+(v[2]-g[2])*g[2])/gl;   // up/down shake, whatever way the phone faces
+  sq+=up*up;n++;if(Math.abs(up)>pk)pk=Math.abs(up);
+  const now=Date.now();
+  if(Math.abs(up)>POTA/(VEH[trip.veh][1]*MNT[trip.mnt][1]) && spd>POTV && now-lastPot>2000 && lastFix){lastPot=now;addPot(Math.abs(up),false)}}
+
+function addPot(m,manual){const p=[lastFix[0],lastFix[1],Math.round(m*10)/10,manual?1:0];trip.pots.push(p);drawPot(p);$('sPot').textContent=trip.pots.length;
+  if(navigator.vibrate)navigator.vibrate(60)}
+function drawPot(p){potDots.push(L.circleMarker([p[0],p[1]],{radius:6,color:'#fff',weight:2,fillColor:p[3]?'#a855f7':'#ef4444',fillOpacity:1}).addTo(map))}
+
+function onFix(pos){const c=pos.coords,p=[c.latitude,c.longitude],t=pos.timestamp||Date.now();
+  if(c.accuracy>60){$('sub').textContent='Weak GPS (±'+Math.round(c.accuracy)+' m)';return}
+  if(lastFix){const d=hav(lastFix,p),dt=(t-lastFix[2])/1000;
+    if(d<2&&dt<5)return;
+    const sv=c.speed!=null&&c.speed>=0?c.speed:(dt>0?d/dt:0);
+    if(sv>70)return;                       // GPS jump, ignore
+    spd=sv;
+    if(d>0){if(!seg)seg={p:[[lastFix[0],lastFix[1]]],d:0,rs:[],rw:0};
+      seg.p.push(p);seg.d+=d;trip.dist=(trip.dist||0)+d;
+      if(seg.d>=SEGM)closeSeg()}
+  }else{map.setView(p,16)}
+  lastFix=[p[0],p[1],t];trip.path.push([+p[0].toFixed(5),+p[1].toFixed(5)]);
+  if(!me)me=L.circleMarker(p,{radius:8,color:'#fff',weight:3,fillColor:'#3d7bff',fillOpacity:1}).addTo(map);else me.setLatLng(p);
+  if(map.getBounds&&!map.getBounds().pad(-.2).contains(p))map.panTo(p);
+  live()}
+
+function closeSeg(){const r=seg.rw?seg.rs.reduce((a,b)=>a+b,0)/seg.rw:null;
+  if(r!=null){const s={p:seg.p.map(q=>[+q[0].toFixed(5),+q[1].toFixed(5)]),d:Math.round(seg.d),r:Math.round(r*100)/100,c:cat(r)};
+    trip.segs.push(s);segLines.push(L.polyline(s.p,{color:CAT[s.c][1],weight:7,opacity:.95}).addTo(map))}
+  const last=seg.p[seg.p.length-1];seg={p:[last],d:0,rs:[],rw:0}}
+
+function second(){if(!trip)return;trip.dur++;
+  const rms=n?Math.sqrt(sq/n):0;sq=0;n=0;const peak=pk;pk=0;
+  const f=VEH[trip.veh][1]*MNT[trip.mnt][1];
+  $('shake').style.width=Math.min(100,rms/3*100)+'%';
+  if(spd>=MINV&&rms>0){// speed-normalised; f<1 for vehicles that shake more by themselves
+    const rn=rms*Math.sqrt(13.9/Math.max(spd,4))*f;
+    if(seg){seg.rs.push(rn);seg.rw++}
+    secR.push(rn);if(secR.length>8)secR.shift()}
+  else secR=[];
+  $('sTime').textContent=fmtT(trip.dur);
+  if(trip.dur%10===0)saveCur();
+  if(trip.dur===8&&!gotMotion)warn('This phone is not sending motion data. On iPhone, allow "Motion & Orientation" when asked; on a computer this cannot work.');
+  live()}
+
+function live(){$('sSpd').textContent=Math.round(spd*3.6);$('sDist').textContent=((trip.dist||0)/1000).toFixed(1);
+  const dot=$('dot');
+  if(!lastFix){$('lab').textContent='Starting…';return}
+  if(spd<MINV){dot.style.background='#334';dot.textContent='–';$('lab').textContent='Paused';$('sub').textContent='Moving slowly — measuring starts above 10 km/h';return}
+  if(!secR.length){$('lab').textContent='Measuring…';$('sub').textContent='';return}
+  const r=secR.reduce((a,b)=>a+b,0)/secR.length,c=cat(r);
+  dot.style.background=CAT[c][1];dot.textContent=score(r);$('lab').textContent=CAT[c][0];$('sub').textContent='Road score now (100 = glass smooth)'}
+
+function warn(t){const w=$('warn');w.textContent=t;w.style.display=t?'block':'none'}
+
+async function lock(){try{if('wakeLock' in navigator&&document.visibilityState==='visible')wake=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!trip)return;
+  if(document.visibilityState==='visible'){lock();warn('')}else saveCur()});
+
+function initMap(el){const m=L.map(el,{zoomControl:false,attributionControl:true,preferCanvas:true});
+  L.tileLayer(TILE,{attribution:ATTR,subdomains:'abcd',maxZoom:19}).addTo(m);m.attributionControl.setPrefix(false);m.setView([22.5,79],5);return m}
+
+async function begin(resumed){
+  // iPhone asks permission for motion; this must happen straight from the tap
+  if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
+    try{motionOK=(await DeviceMotionEvent.requestPermission())==='granted'}catch(e){}}
+  if(!navigator.geolocation){alert('This phone has no location.');return}
+  trip=resumed||newTrip();g=null;sq=n=pk=0;secR=[];seg=null;lastFix=null;spd=0;gotMotion=false;
+  show('live');warn(motionOK?'':'Motion access was refused, so bumps can\'t be felt. iPhone: close the app fully (swipe it away), open it again and tap Allow.');
+  if(!map)map=initMap($('map'));else map.invalidateSize();
+  segLines.forEach(l=>l.remove());potDots.forEach(d=>d.remove());segLines=[];potDots=[];if(me){me.remove();me=null}
+  for(const s of trip.segs)segLines.push(L.polyline(s.p,{color:CAT[s.c][1],weight:7,opacity:.95}).addTo(map));
+  trip.pots.forEach(drawPot);$('sPot').textContent=trip.pots.length;
+  if(trip.path.length)map.setView(trip.path[trip.path.length-1],15);
+  setTimeout(()=>map.invalidateSize(),100);
+  window.addEventListener('devicemotion',onMotion);
+  watch=navigator.geolocation.watchPosition(onFix,err=>{$('sub').textContent=err.code===1?'Location is blocked — allow it in Settings':'Looking for GPS…';
+    if(err.code===1)warn('Location is turned off for this site. iPhone: Settings → Privacy → Location Services → Safari Websites → While Using.')},
+    {enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  tick=setInterval(second,1000);lock();saveCur()}
+
+function saveCur(){if(trip)try{localStorage.setItem('rp-cur',JSON.stringify(trip))}catch(e){}}
+
+function stop(){window.removeEventListener('devicemotion',onMotion);if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;clearInterval(tick);
+  if(wake){wake.release().catch(()=>{});wake=null}}
+
+function finish(tr){if(seg&&seg.d>30&&seg.rw)closeSeg();localStorage.removeItem('rp-cur');
+  if(!tr.segs.length){alert('Not enough driving to score — the trip was not saved. Measuring needs at least 100 m above 10 km/h.');return null}
+  delete tr.path;const t=getTrips();t.push(tr);while(t.length>40)t.shift();putTrips(t);return tr}
+
+$('bStart').onclick=()=>begin(null);
+$('bEnd').onclick=()=>{if(!confirm('End this trip?'))return;stop();const tr=finish(trip);trip=null;listTrips();if(tr)openSum(tr);else show('home')};
+$('bMark').onclick=()=>{if(!lastFix){alert('Waiting for GPS first.');return}addPot(0,true)};
+
+// ---- summary ----
+let smap=null,cur=null;
+function openSum(tr){cur=tr;const s=sumOf(tr);show('sum');
+  $('sumT').textContent=tr.name;$('sumScore').textContent=s.score;$('sumScore').style.color=CAT[cat(s.avg)][1];
+  $('sumLab').textContent=CAT[cat(s.avg)][0]+' road overall';
+  $('sumMeta').textContent=`${(s.dist/1000).toFixed(1)} km · ${fmtT(tr.dur)} · ${VEH[tr.veh][0]} · ${bumps(s.pots)}`;
+  $('sumMix').innerHTML=s.by.map((d,i)=>d?`<div style="flex:${d};background:${CAT[i][1]}"></div>`:'').join('');
+  $('sumLeg').innerHTML=s.by.map((d,i)=>`<div><i style="background:${CAT[i][1]}"></i>${CAT[i][0]} ${s.dist?Math.round(d/s.dist*100):0}%</div>`).join('');
+  $('sumWorst').innerHTML=s.worst?`<b>Worst stretch</b><p>About ${(tr.segs.slice(s.worst.a,s.worst.b+1).reduce((a,x)=>a+x.d,0)/1000).toFixed(1)} km scoring ${score(s.worst.r)}, starting ${(tr.segs.slice(0,s.worst.a).reduce((a,x)=>a+x.d,0)/1000).toFixed(1)} km into the trip. Shown with a white outline on the map.</p>`:'<b>Short trip</b><p>Drive at least 500 m for a worst stretch.</p>';
+  setTimeout(()=>{if(!smap)smap=initMap($('smap'));smap.eachLayer(l=>{if(!(l instanceof L.TileLayer))l.remove()});smap.invalidateSize();
+    const all=[];
+    if(s.worst)tr.segs.slice(s.worst.a,s.worst.b+1).forEach(x=>L.polyline(x.p,{color:'#fff',weight:13,opacity:.9}).addTo(smap));
+    tr.segs.forEach(x=>{L.polyline(x.p,{color:CAT[x.c][1],weight:6}).addTo(smap);all.push(...x.p)});
+    tr.pots.forEach(p=>L.circleMarker([p[0],p[1]],{radius:5,color:'#fff',weight:2,fillColor:p[3]?'#a855f7':'#ef4444',fillOpacity:1}).addTo(smap));
+    if(all.length)smap.fitBounds(all,{padding:[20,20]})},60)}
+$('bBack').onclick=()=>{show('home');listTrips()};
+$('bDel').onclick=()=>{if(!confirm('Delete this trip?'))return;putTrips(getTrips().filter(t=>t.id!==cur.id));show('home');listTrips()};
+
+// ---- share picture (drawn here, no map pictures needed) ----
+$('bShare').onclick=async()=>{const tr=cur,s=sumOf(tr),W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const gr=x.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#0b1430');gr.addColorStop(1,'#070a12');x.fillStyle=gr;x.fillRect(0,0,W,H);
+  x.fillStyle='#e8eeff';x.font='700 54px system-ui,sans-serif';x.fillText('Road Pulse',70,110);
+  x.fillStyle='#8d9bc0';x.font='36px system-ui,sans-serif';x.fillText(tr.name,70,165);
+  // route
+  const pts=tr.segs.flatMap(q=>q.p);let a=1e9,b=-1e9,cc=1e9,d=-1e9;pts.forEach(p=>{a=Math.min(a,p[0]);b=Math.max(b,p[0]);cc=Math.min(cc,p[1]);d=Math.max(d,p[1])});
+  const k=Math.cos((a+b)/2*Math.PI/180),bw=(d-cc)*k||1e-4,bh=(b-a)||1e-4,box=[70,220,940,620],sc=Math.min(box[2]/bw,box[3]/bh)*.92;
+  const ox=box[0]+(box[2]-bw*sc)/2,oy=box[1]+(box[3]-bh*sc)/2,P=p=>[ox+(p[1]-cc)*k*sc,oy+(b-p[0])*sc];
+  x.fillStyle='rgba(255,255,255,.04)';x.fillRect(box[0],box[1],box[2],box[3]);
+  x.lineCap=x.lineJoin='round';
+  tr.segs.forEach(q=>{x.strokeStyle=CAT[q.c][1];x.lineWidth=14;x.beginPath();q.p.forEach((p,i)=>{const [u,v]=P(p);i?x.lineTo(u,v):x.moveTo(u,v)});x.stroke()});
+  tr.pots.forEach(p=>{const [u,v]=P(p);x.fillStyle=p[3]?'#a855f7':'#ef4444';x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();x.arc(u,v,11,0,7);x.fill();x.stroke()});
+  // score
+  x.fillStyle=CAT[cat(s.avg)][1];x.font='800 150px system-ui,sans-serif';x.fillText(s.score,70,1000);
+  x.fillStyle='#e8eeff';x.font='700 46px system-ui,sans-serif';x.fillText(CAT[cat(s.avg)][0]+' road',70,1070);
+  x.fillStyle='#8d9bc0';x.font='38px system-ui,sans-serif';x.fillText(`${(s.dist/1000).toFixed(1)} km · ${fmtT(tr.dur)} · ${bumps(s.pots)}`,70,1130);
+  let px=70;s.by.forEach((v,i)=>{const w=s.dist?v/s.dist*940:0;x.fillStyle=CAT[i][1];x.fillRect(px,1170,w,30);px+=w});
+  x.font='32px system-ui,sans-serif';s.by.forEach((v,i)=>{x.fillStyle=CAT[i][1];x.fillText(`${CAT[i][0]} ${s.dist?Math.round(v/s.dist*100):0}%`,70+i*240,1250)});
+  x.fillStyle='#5b678a';x.font='26px system-ui,sans-serif';x.fillText('Score out of 100 · measured with a phone',70,1310);
+  const blob=await new Promise(r=>c.toBlob(r,'image/png')),file=new File([blob],'road-pulse.png',{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Road Pulse'})}catch(e){}}
+  else{const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download='road-pulse.png';l.click();setTimeout(()=>URL.revokeObjectURL(u),5000)}};
+
+// ---- leftover trip from a closed app ----
+(function(){let t=null;try{t=JSON.parse(localStorage.getItem('rp-cur')||'null')}catch(e){}
+  if(t&&t.segs){$('resume').style.display='block';
+    $('bRes').onclick=()=>{$('resume').style.display='none';begin(t)};
+    $('bResSave').onclick=()=>{$('resume').style.display='none';seg=null;const tr=finish(t);listTrips();if(tr)openSum(tr)}}})();
+listTrips();
+</script>
+</body>
+</html>
