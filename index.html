@@ -33,6 +33,10 @@ a{color:inherit}
 .tag .stem::after{content:"";position:absolute;bottom:-4px;left:-4px;width:9px;height:9px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
 .tag.hamlet b{font-size:13px;font-weight:600}
 .tag.town b,.tag.city b{font-size:17px}
+.tag.peak .pill{background:rgba(22,40,70,.86);border-color:rgba(190,215,255,.45)}
+.tag.peak b::before{content:"▲ ";color:#cfe2ff;font-size:12px}
+.tag.peak .stem::after{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%);background:#cfe2ff}
+#card .big{font-size:26px;font-weight:800;margin:6px 0 2px;color:#cfe2ff}
 .tag.on .pill{background:var(--amber);color:#1b1206;border-color:#fff}
 .tag.on .stem{background:var(--amber)}
 #tape{position:fixed;top:0;left:0;right:0;height:calc(52px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);background:linear-gradient(rgba(0,0,0,.65),rgba(0,0,0,0));overflow:hidden;pointer-events:none}
@@ -108,6 +112,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="set" for="rOff">Compass correction: <span id="vOff"></span>°</label>
   <input type="range" id="rOff" min="-30" max="30" step="1">
   <p class="note">Point at a place you know. If its tag is off to one side, nudge this until it lines up.</p>
+  <label class="chk"><input type="checkbox" id="cPeak"> Show mountain peaks and their height (up to 80 km away)</label>
   <label class="chk"><input type="checkbox" id="cHam"> Show hamlets (very small places)</label>
   <label class="chk"><input type="checkbox" id="cCity"> Show city areas and neighbourhoods</label>
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
@@ -152,7 +157,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 {
 const $=id=>document.getElementById(id);
 const S={lat:null,lon:null,alt:null,acc:null,heading:null,manual:false,places:[],sel:null,fetchedAt:null,loading:false,error:'',compassOK:false};
-const DEF={rad:15,fov:50,off:0,ham:true,far:true,city:false,sim:'',max:7};
+const DEF={rad:15,fov:50,off:0,ham:true,far:true,city:false,peaks:true,sim:'',max:7};
+const PEAKR=80;// km: big peaks are seen from far away
 const SPOTS=[
  ['','Use my real GPS location'],
  ['manali','Manali, Himachal',32.2432,77.1892,2050],
@@ -180,7 +186,7 @@ const km=m=>m<1000?Math.round(m/10)*10+' m':(m<10000?(m/1000).toFixed(1):Math.ro
 const DIRS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
 const dir=b=>DIRS[Math.round(b/22.5)%16];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TYPE={city:'City',town:'Town',village:'Village',hamlet:'Hamlet',suburb:'City area',neighbourhood:'Neighbourhood',quarter:'Neighbourhood'};
+const TYPE={peak:'Peak',city:'City',town:'Town',village:'Village',hamlet:'Hamlet',suburb:'City area',neighbourhood:'Neighbourhood',quarter:'Neighbourhood'};
 const CITYT={suburb:1,neighbourhood:1,quarter:1};
 const gmaps=p=>'https://www.google.com/maps/search/?api=1&query='+p.lat+','+p.lon;
 const gdir=p=>'https://www.google.com/maps/dir/?api=1&destination='+p.lat+','+p.lon;
@@ -269,12 +275,15 @@ function loadAreas(){
 function saveArea(o){
   try{const a=loadAreas().filter(c=>!(dist(c.lat,c.lon,o.lat,o.lon)/1000+c.r<=o.r));a.unshift(o);localStorage.setItem('vf-areas',JSON.stringify(a.slice(0,8)))}catch(e){}
 }
-const covering=(lat,lon,r)=>loadAreas().find(c=>dist(lat,lon,c.lat,c.lon)/1000+r<=c.r+.5);
+// areas saved before peaks were added (v2) are only used when there is no internet
+const covering=(lat,lon,r)=>loadAreas().find(c=>(c.v>=3||navigator.onLine===false)&&dist(lat,lon,c.lat,c.lon)/1000+r<=c.r+.5);
 async function fetchPlaces(lat,lon,r,outer){
   // a bounding box with the indexed "place" key is far faster than a radius search in dense cities
   const dla=r/111.32,dlo=r/(111.32*Math.cos(rad(lat)));
   const bb=[lat-dla,lon-dlo,lat+dla,lon+dlo].map(v=>v.toFixed(4)).join(',');
-  const q=`[out:json][timeout:25];node["place"]["name"](${bb});out body;`;
+  const pla=PEAKR/111.32,plo=PEAKR/(111.32*Math.cos(rad(lat)));
+  const pb=[lat-pla,lon-plo,lat+pla,lon+plo].map(v=>v.toFixed(4)).join(',');
+  const q=`[out:json][timeout:25];(node["place"]["name"](${bb});node["natural"~"^(peak|volcano)$"]["name"](${pb}););out body;`;
   let last;S.why=[];
   for(let k=0;k<EP.length;k++){
     const u=EP[(epStart+k)%EP.length];
@@ -290,7 +299,8 @@ async function fetchPlaces(lat,lon,r,outer){
       if(!j||!Array.isArray(j.elements))throw new Error('bad reply');
       if(j.remark&&/error/i.test(j.remark))throw new Error('ran out of time');
       epStart=(epStart+k)%EP.length;
-      return j.elements.filter(e=>e.tags&&e.tags.name&&TYPE[e.tags.place]&&dist(lat,lon,e.lat,e.lon)<=r*1000).map(e=>({id:e.id,lat:e.lat,lon:e.lon,name:e.tags.name,en:e.tags['name:en']&&e.tags['name:en']!==e.tags.name?e.tags['name:en']:'',type:e.tags.place,ele:parseFloat(e.tags.ele)||null,pop:parseInt(e.tags.population)||null}));
+      const kind=e=>e.tags.natural==='peak'||e.tags.natural==='volcano'?'peak':e.tags.place;
+      return j.elements.filter(e=>e.tags&&e.tags.name&&TYPE[kind(e)]&&dist(lat,lon,e.lat,e.lon)<=(kind(e)==='peak'?PEAKR:r)*1000).map(e=>({id:e.id,lat:e.lat,lon:e.lon,name:e.tags.name,en:e.tags['name:en']&&e.tags['name:en']!==e.tags.name?e.tags['name:en']:'',type:kind(e),ele:parseFloat(e.tags.ele)||null,pop:parseInt(e.tags.population)||null}));
     }catch(e){if(outer.aborted)throw new Error('cancelled');last=e;S.why.push(u.split('/')[2]+': '+(e.name==='AbortError'?'no answer in 25 s':e.message==='Load failed'||e.message==='Failed to fetch'?'blocked or unreachable':e.message))}
   }
   throw last||new Error('no server');
@@ -313,7 +323,7 @@ async function usePlaces(force,r){
     S.loading=false;
     if(S.lat==null||dist(S.lat,S.lon,la,lo)>1000)return usePlaces();
     S.places=p;S.center=[la,lo,r];S.fetchedAt=Date.now();S.src='live';S.netErr='';retryN=0;
-    saveArea({v:2,lat:la,lon:lo,r,places:p,t:Date.now()});
+    saveArea({v:3,lat:la,lon:lo,r,places:p,t:Date.now()});
   }catch(e){
     if(my!==job)return;
     S.loading=false;
@@ -348,10 +358,10 @@ function status(){
 const els=new Map();
 function visible(){
   if(S.lat==null)return[];
-  return S.places.filter(p=>(cfg.ham||p.type!=='hamlet')&&(cfg.city||!CITYT[p.type])).map(p=>{
+  return S.places.filter(p=>(cfg.ham||p.type!=='hamlet')&&(cfg.city||!CITYT[p.type])&&(cfg.peaks||p.type!=='peak')).map(p=>{
     const d=dist(S.lat,S.lon,p.lat,p.lon);
     return Object.assign(p,{d,b:bearing(S.lat,S.lon,p.lat,p.lon)});
-  }).filter(p=>p.d<=cfg.rad*1000&&p.d>60);
+  }).filter(p=>p.d<=(p.type==='peak'?PEAKR:cfg.rad)*1000&&p.d>60);
 }
 function tape(h){
   const W=innerWidth,pxd=W/cfg.fov;let out='';
@@ -379,17 +389,17 @@ function loop(){
   const shown=S.sel&&ps.find(p=>p.id===S.sel)||tgt;
   // declutter: most important places first (towns, then nearest to the centre line), at most cfg.max
   const RANK={city:0,town:1,village:2,suburb:2,hamlet:4,neighbourhood:4,quarter:4};
-  const order=inView.map(p=>({p,s:(p===shown?-99:0)+(RANK[p.type]??3)*5+Math.abs(diff(p.b,h))*.5+p.d/1500})).sort((a,b)=>a.s-b.s).map(o=>o.p);
+  const order=inView.map(p=>({p,s:(p===shown?-99:0)+Math.abs(diff(p.b,h))*.5+(p.type==='peak'?8+p.d/8000-(p.ele||0)/1000:(RANK[p.type]??3)*5+p.d/1500)})).sort((a,b)=>a.s-b.s).map(o=>o.p);
   const base=H*.64,top=Math.max(H*.2,130),placed=[],seen=new Set(),hh=36;
   for(const p of order){
     if(seen.size>=cfg.max)break;
     const x=W/2+diff(p.b,h)*pxd;
     let el=els.get(p.id);
     if(!el){el=document.createElement('div');el.className='tag '+p.type;el.innerHTML=`<div class="pill"><b>${esc(p.name)}</b><small></small><div class="stem"></div></div>`;el.onclick=()=>{S.sel=S.sel===p.id?null:p.id;card(true)};$('layer').append(el);els.set(p.id,el);el._w=0}
-    el.querySelector('small').textContent=km(p.d);
+    el.querySelector('small').textContent=p.type==='peak'&&p.ele?Math.round(p.ele).toLocaleString()+' m · '+km(p.d):km(p.d);
     if(!el._w||frame%60===0)el._w=el.firstChild.offsetWidth||90;
     const w=el._w+6;
-    let y=base-(Math.min(p.d,cfg.rad*1000)/(cfg.rad*1000))*(base-top)*.7,ok=false;
+    let y=p.type==='peak'?top+44:base-(Math.min(p.d,cfg.rad*1000)/(cfg.rad*1000))*(base-top)*.7,ok=false;
     for(let i=0;i<12;i++){const hit=placed.find(q=>Math.abs(q.x-x)<(q.w+w)/2&&Math.abs(q.y-y)<hh);if(!hit){ok=true;break}y=hit.y-hh}
     if(!ok||y<top-20){if(p!==shown)continue;y=Math.max(top-20,y)}
     placed.push({x,y,w});seen.add(p.id);
@@ -415,6 +425,15 @@ function card(force){
       `<div class="meta">Nothing straight ahead. Nearest in this direction: <b>${esc(near.name)}</b>, turn ${diff(near.b,h)>0?'right':'left'} ${Math.round(Math.abs(diff(near.b,h)))}°.</div>`;
   }else{
     const dh=p.ele&&S.alt!=null?Math.round(p.ele-S.alt):null;
+    if(p.type==='peak'){
+      // angle above the horizon, allowing for the curve of the earth (with normal air refraction)
+      const up=p.ele&&S.alt!=null?deg(Math.atan(((p.ele-S.alt)-p.d*p.d*(1-.13)/(2*R))/p.d)):null;
+      html=`<h2>▲ ${esc(p.name)}</h2>
+      <div class="meta">Peak · ${km(p.d)} away · ${Math.round(p.b)}° ${dir(p.b)}${S.sel?' · pinned':''}</div>
+      <div class="big">${p.ele?Math.round(p.ele).toLocaleString()+' m high':'Height not recorded'}</div>
+      <div class="alt">${[p.en&&'Also called '+esc(p.en),dh!=null&&(dh>0?dh.toLocaleString()+' m above you':(-dh).toLocaleString()+' m below you'),up!=null&&(up>=0?'look up about '+up.toFixed(1)+'°':'about '+(-up).toFixed(1)+'° below eye level')].filter(Boolean).join(' · ')}${p.d>8000?'<br>It may be hidden behind nearer hills or cloud.':''}</div>
+      <div class="row"><a class="btn pri" href="${gmaps(p)}" target="_blank" rel="noopener">Open in Google Maps</a></div>`;
+    }else
     html=`<h2>${esc(p.name)}</h2>
     <div class="meta">${TYPE[p.type]||'Place'} · ${km(p.d)} away · ${Math.round(p.b)}° ${dir(p.b)}${S.sel?' · pinned':''}</div>
     ${p.en||p.ele||p.pop?`<div class="alt">${[p.en&&'Also called '+esc(p.en),p.ele&&'Altitude '+Math.round(p.ele)+' m'+(dh!=null?' ('+(dh>0?dh+' m above you':-dh+' m below you')+')':''),p.pop&&'Population '+p.pop.toLocaleString()].filter(Boolean).join(' · ')}</div>`:''}
@@ -433,14 +452,14 @@ $('bList').onclick=()=>{
   if(cfg.far)ps=ps.filter(p=>Math.abs(diff(p.b,h))<=90);
   ps.sort((a,b)=>Math.abs(diff(a.b,h))-Math.abs(diff(b.b,h)));
   $('listNote').textContent=ps.length?`${ps.length} places, sorted by how close they are to where you are pointing.`:'No places loaded yet.';
-  $('list').innerHTML=ps.map(p=>`<a href="${gmaps(p)}" target="_blank" rel="noopener"><span><b>${esc(p.name)}</b> <small style="opacity:.7">${TYPE[p.type]||''}</small></span><span>${km(p.d)} ${dir(p.b)}</span></a>`).join('');
+  $('list').innerHTML=ps.map(p=>`<a href="${gmaps(p)}" target="_blank" rel="noopener"><span><b>${esc(p.name)}</b> <small style="opacity:.7">${TYPE[p.type]||''}${p.type==='peak'&&p.ele?' '+Math.round(p.ele).toLocaleString()+' m':''}</small></span><span>${km(p.d)} ${dir(p.b)}</span></a>`).join('');
   openSheet('listSheet');
 };
 function syncSet(){
   $('rMax').value=cfg.max;$('vMax').textContent=cfg.max;$('rRad').value=cfg.rad;$('vRad').textContent=cfg.rad;
   $('rFov').value=cfg.fov;$('vFov').textContent=cfg.fov;
   $('rOff').value=cfg.off;$('vOff').textContent=(cfg.off>0?'+':'')+cfg.off;
-  $('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
+  $('cPeak').checked=cfg.peaks;$('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
   $('sLoc').value=cfg.sim;$('sLoc0').value=cfg.sim;
 }
 $('bSet').onclick=()=>{syncSet();openSheet('setSheet')};
@@ -450,6 +469,7 @@ $('rRad').onchange=()=>usePlaces();
 $('rFov').oninput=e=>{cfg.fov=+e.target.value;syncSet();saveCfg();lastTape=-999};
 $('rOff').oninput=e=>{cfg.off=+e.target.value;syncSet();saveCfg()};
 $('cHam').onchange=e=>{cfg.ham=e.target.checked;saveCfg()};
+$('cPeak').onchange=e=>{cfg.peaks=e.target.checked;saveCfg()};
 $('cCity').onchange=e=>{cfg.city=e.target.checked;saveCfg()};
 for(const id of ['sLoc','sLoc0']){
   $(id).innerHTML=SPOTS.map(x=>`<option value="${x[0]}">${esc(x[1])}</option>`).join('');
