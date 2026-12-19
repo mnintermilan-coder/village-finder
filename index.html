@@ -700,15 +700,18 @@ async function loadHere(){
     // weather now and today
     wjson(`https://api.open-meteo.com/v1/forecast?${ll}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1`).then(j=>{o.wx=j}).catch(()=>{}),
     // famous places with an article within 10 km
-    wjson(`https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}%7C${lon}&gsradius=10000&gslimit=40&format=json&origin=*`).then(j=>{o.geo=(j.query&&j.query.geosearch)||[]}).catch(()=>{o.geo=[]})];
+    wjson(`https://en.wikipedia.org/w/api.php?action=query&generator=geosearch&ggscoord=${lat}%7C${lon}&ggsradius=10000&ggslimit=50&prop=coordinates%7Cdescription%7Cpageimages&colimit=50&pilimit=50&piprop=thumbnail&pithumbsize=160&format=json&origin=*`).then(j=>{
+      o.geo=Object.values((j.query&&j.query.pages)||{}).filter(x=>x.coordinates).map(x=>({title:x.title,desc:x.description||'',img:x.thumbnail&&x.thumbnail.source,lat:x.coordinates[0].lat,lon:x.coordinates[0].lon})).map(x=>Object.assign(x,{dist:dist(lat,lon,x.lat,x.lon)})).sort((a,b)=>a.dist-b.dist)}).catch(()=>{o.geo=[]})];
   await Promise.all(jobs);
   if(!o.name){const n=S.places.filter(p=>p.type!=='peak').map(p=>({p,d:dist(lat,lon,p.lat,p.lon)})).sort((a,b)=>a.d-b.d)[0];if(n)o.name=n.p.name}
   // the place itself: its own article, if it is really this place
   const cand=[o.name,o.name&&o.district?o.name+', '+o.district:'',o.name&&o.region?o.name+', '+o.region:''].filter(Boolean);
   const g=(o.geo||[]).find(x=>o.name&&x.title.toLowerCase().startsWith(o.name.toLowerCase()));if(g)cand.unshift(g.title);
   for(const t of cand){try{const j=await summary('en',t);if(j&&j.coordinates&&dist(lat,lon,j.coordinates.lat,j.coordinates.lon)<25000){o.about={t:j.title,x:j.extract,img:j.thumbnail&&j.thumbnail.source,u:j.content_urls&&(j.content_urls.mobile||j.content_urls.desktop).page};break}}catch(e){}}
-  const skip=/^List of|district$|constituency|railway station|airport|\bdam\b|hydro|power (plant|station|project)|school|college|university|hospital|police|bank\b|company|\(film\)/i;
-  o.sights=(o.geo||[]).filter(x=>!(o.about&&x.title===o.about.t)&&!skip.test(x.title)).slice(0,12);
+  // keep only things worth visiting, judged by Wikipedia's one-line description
+  const NO=/constituency|railway|station|airport|village|town in|city in|city of|district|tehsil|block|panchayat|neighbourhood|suburb|locality|school|college|university|institute|hospital|company|bank|barrage|\bdam\b|hydro|power|stadium|office|road|highway|film|election|facility/i;
+  const YES=/temple|mandir|\bmath\b|ashram|gurudwara|gurdwara|mosque|masjid|church|cathedral|monastery|gompa|shrine|dargah|tomb|fort|palace|haveli|monument|memorial|museum|national park|sanctuary|reserve|park\b|garden|lake|waterfall|falls|river|confluence|glacier|peak|mountain|valley|hill station|\bhills?\b|cave|bridge|jhula|ghat|viewpoint|meadow|bugyal|ski|zoo|beach|archaeolog|heritage|ruins|stepwell|baoli|tourist|attraction|art installation|\bpass\b|trek|pilgrimage|\bstupa\b|wildlife/i;
+  o.sights=(o.geo||[]).filter(x=>{if(o.about&&x.title===o.about.t)return false;const t=x.desc||x.title;return !NO.test(t)&&YES.test(t)}).slice(0,12);
   o.state='done';return o;
 }
 function hereLinks(o){
@@ -736,7 +739,7 @@ function hereHTML(o){
   if(o.about){const a=o.about,x=a.x.length>600?a.x.slice(0,a.x.lastIndexOf(' ',580))+'…':a.x;
     h+=`<h4>What it's known for</h4><div class="about">${a.img?`<img src="${esc(a.img)}" alt="" onerror="this.remove()">`:''}<div>${esc(x)} <a href="${esc(a.u)}" target="_blank" rel="noopener" style="color:var(--amber);font-weight:600">Read more</a></div></div>`}
   else h+=`<h4>What it's known for</h4><p class="muted">No Wikipedia article for this exact spot. The places below are the best-known ones around you.</p>`;
-  h+=`<h4>Sightseeing nearby</h4>`+(o.sights&&o.sights.length?o.sights.map(x=>`<a class="sight" href="https://en.m.wikipedia.org/wiki/${encodeURIComponent(x.title.replace(/ /g,'_'))}" target="_blank" rel="noopener"><span><b>${esc(x.title)}</b></span><span>${km(x.dist)} ${dir(bearing(o.lat,o.lon,x.lat,x.lon))}</span></a>`).join(''):'<p class="muted">Nothing famous listed within 10 km. Try “Things to do” below.</p>');
+  h+=`<h4>Sightseeing nearby</h4>`+(o.sights&&o.sights.length?o.sights.map(x=>`<a class="sight" href="https://en.m.wikipedia.org/wiki/${encodeURIComponent(x.title.replace(/ /g,'_'))}" target="_blank" rel="noopener"><span style="display:flex;gap:10px;align-items:center">${x.img?`<img src="${esc(x.img)}" alt="" onerror="this.remove()" style="width:44px;height:44px;border-radius:8px;object-fit:cover;flex:none">`:''}<span><b>${esc(x.title)}</b>${x.desc?`<br><small style="opacity:.65">${esc(x.desc)}</small>`:''}</span></span><span>${km(x.dist)} ${dir(bearing(o.lat,o.lon,x.lat,x.lon))}</span></a>`).join(''):'<p class="muted">No well-known sights listed within 10 km. Try “Things to do” below to see what Google Maps suggests.</p>');
   return h+hereLinks(o)+'<p class="muted" style="margin-top:18px">Place names © OpenStreetMap (Nominatim) · Weather by Open-Meteo · Text from Wikipedia (CC BY-SA)</p>';
 }
 async function openHere(){
