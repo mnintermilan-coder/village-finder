@@ -41,6 +41,9 @@ a{color:inherit}
 .tag.peak .pill{background:rgba(22,40,70,.86);border-color:rgba(190,215,255,.45)}
 .tag.peak b::before{content:"▲ ";color:#cfe2ff;font-size:12px}
 .tag.peak .stem::after{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%);background:#cfe2ff}
+#card .wiki{display:flex;gap:10px;margin-top:10px;font-size:14px;line-height:1.4;max-height:34vh;overflow:auto}
+#card .wiki img{width:72px;height:72px;object-fit:cover;border-radius:10px;flex:none}
+#card .wiki a{color:var(--amber);font-weight:600}
 #card .big{font-size:26px;font-weight:800;margin:6px 0 2px;color:#cfe2ff}
 .tag.on .pill{background:var(--amber);color:#1b1206;border-color:#fff}
 .tag.on .stem{background:var(--amber)}
@@ -134,7 +137,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 12</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 13</p>
 </div>
 
 <div id="start">
@@ -408,7 +411,7 @@ function saveArea(o){
   try{const a=loadAreas().filter(c=>!(dist(c.lat,c.lon,o.lat,o.lon)/1000+c.r<=o.r));a.unshift(o);localStorage.setItem('vf-areas',JSON.stringify(a.slice(0,8)))}catch(e){}
 }
 // areas saved before peaks were added (v2) are only used when there is no internet
-const covering=(lat,lon,r)=>loadAreas().find(c=>(c.v>=3||navigator.onLine===false)&&dist(lat,lon,c.lat,c.lon)/1000+r<=c.r+.5);
+const covering=(lat,lon,r)=>loadAreas().find(c=>(c.v>=4||navigator.onLine===false)&&dist(lat,lon,c.lat,c.lon)/1000+r<=c.r+.5);
 async function fetchPlaces(lat,lon,r,outer){
   // a bounding box with the indexed "place" key is far faster than a radius search in dense cities
   const dla=r/111.32,dlo=r/(111.32*Math.cos(rad(lat)));
@@ -432,7 +435,7 @@ async function fetchPlaces(lat,lon,r,outer){
       if(j.remark&&/error/i.test(j.remark))throw new Error('ran out of time');
       epStart=(epStart+k)%EP.length;
       const kind=e=>e.tags.natural==='peak'||e.tags.natural==='volcano'?'peak':e.tags.place;
-      return j.elements.filter(e=>e.tags&&e.tags.name&&TYPE[kind(e)]&&dist(lat,lon,e.lat,e.lon)<=(kind(e)==='peak'?PEAKR:r)*1000).map(e=>({id:e.id,lat:e.lat,lon:e.lon,name:e.tags.name,en:e.tags['name:en']&&e.tags['name:en']!==e.tags.name?e.tags['name:en']:'',type:kind(e),ele:parseFloat(e.tags.ele)||null,pop:parseInt(e.tags.population)||null}));
+      return j.elements.filter(e=>e.tags&&e.tags.name&&TYPE[kind(e)]&&dist(lat,lon,e.lat,e.lon)<=(kind(e)==='peak'?PEAKR:r)*1000).map(e=>({id:e.id,lat:e.lat,lon:e.lon,name:e.tags.name,en:e.tags['name:en']&&e.tags['name:en']!==e.tags.name?e.tags['name:en']:'',type:kind(e),ele:parseFloat(e.tags.ele)||null,pop:parseInt(e.tags.population)||null,wp:e.tags.wikipedia||'',wd:e.tags.wikidata||''}));
     }catch(e){if(outer.aborted)throw new Error('cancelled');last=e;S.why.push(u.split('/')[2]+': '+(e.name==='AbortError'?'no answer in 25 s':e.message==='Load failed'||e.message==='Failed to fetch'?'blocked or unreachable':e.message))}
   }
   throw last||new Error('no server');
@@ -455,7 +458,7 @@ async function usePlaces(force,r){
     S.loading=false;
     if(S.lat==null||dist(S.lat,S.lon,la,lo)>1000)return usePlaces();
     S.places=p;S.center=[la,lo,r];S.fetchedAt=Date.now();S.src='live';S.netErr='';retryN=0;
-    saveArea({v:3,lat:la,lon:lo,r,places:p,t:Date.now()});
+    saveArea({v:4,lat:la,lon:lo,r,places:p,t:Date.now()});
   }catch(e){
     if(my!==job)return;
     S.loading=false;
@@ -580,11 +583,13 @@ function card(force){
       <div class="meta">Peak · ${km(p.d)} away · ${Math.round(p.b)}° ${dir(p.b)}${S.sel?' · pinned':''}</div>
       <div class="big">${p.ele?Math.round(p.ele).toLocaleString()+' m high':'Height not recorded'}</div>
       <div class="alt">${[p.en&&'Also called '+esc(p.en),dh!=null&&(dh>0?dh.toLocaleString()+' m above you':(-dh).toLocaleString()+' m below you'),up!=null&&(up>=0?'look up about '+up.toFixed(1)+'°':'about '+(-up).toFixed(1)+'° below eye level')].filter(Boolean).join(' · ')}${(()=>{const v=sight(p);return v?(v.vis?'<br>In view from here (clouds allowing).':'<br>Hidden behind a nearer ridge from here.'):p.d>8000?'<br>It may be hidden behind nearer hills or cloud.':''})()}</div>
+      ${wikiHTML(p)}
       <div class="row"><a class="btn pri" href="${gmaps(p)}" target="_blank" rel="noopener">Open in Google Maps</a></div>`;
     }else
     html=`<h2>${esc(p.name)}</h2>
     <div class="meta">${TYPE[p.type]||'Place'} · ${km(p.d)} away · ${Math.round(p.b)}° ${dir(p.b)}${S.sel?' · pinned':''}</div>
     ${p.en||p.ele||p.pop?`<div class="alt">${[p.en&&'Also called '+esc(p.en),p.ele&&'Altitude '+Math.round(p.ele)+' m'+(dh!=null?' ('+(dh>0?dh+' m above you':-dh+' m below you')+')':''),p.pop&&'Population '+p.pop.toLocaleString()].filter(Boolean).join(' · ')}</div>`:''}
+    ${wikiHTML(p)}
     <div class="row"><a class="btn pri" href="${gmaps(p)}" target="_blank" rel="noopener">Open in Google Maps</a><a class="btn" href="${gdir(p)}" target="_blank" rel="noopener">Directions</a></div>`;
   }
   if(html!==lastCard||force){$('card').innerHTML=html;lastCard=html}
@@ -631,6 +636,36 @@ $('shotShare').onclick=async()=>{
   try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}
   const a=document.createElement('a');a.href=$('shotImg').src;a.download=f.name;document.body.append(a);a.click();a.remove();
 };
+
+/* ---------- about this place: short Wikipedia summary ---------- */
+const WK={};
+const WR=/mountain|peak|summit|massif|himal|ridge|volcano|hill|range|glacier/i;
+async function wjson(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
+async function summary(lang,title){const j=await wjson(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g,'_'))}?redirect=true`);if(j.type==='disambiguation'||!j.extract)return null;return j}
+async function lookWiki(p){
+  try{
+    let lang='en',title='';
+    if(p.wp){const m=/^([a-z-]+):(.+)$/.exec(p.wp);if(m){lang=m[1];title=m[2]}}
+    if(p.wd&&(!title||lang!=='en')){
+      // prefer the English article when the map links another language
+      const j=await wjson(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(p.wd)}&props=sitelinks&sitefilter=enwiki&format=json&origin=*`);
+      const t=j.entities&&j.entities[p.wd]&&j.entities[p.wd].sitelinks&&j.entities[p.wd].sitelinks.enwiki;if(t){lang='en';title=t.title}}
+    let j=title?await summary(lang,title):null;
+    // no link in the map: for big peaks, try the name, and keep it only if it is clearly about a mountain
+    if(!j&&p.type==='peak'&&(p.ele||0)>=4000){for(const n of [p.en,p.name].filter(Boolean)){try{const k=await summary('en',n);if(k&&WR.test((k.description||'')+' '+k.extract.slice(0,200))){j=k;break}}catch(e){}}}
+    WK[p.id]=j?{t:j.title,x:j.extract,img:j.thumbnail&&j.thumbnail.source,u:j.content_urls&&(j.content_urls.mobile||j.content_urls.desktop).page}:{none:1};
+  }catch(e){WK[p.id]={err:1}}
+  card(true);
+}
+function wikiHTML(p){
+  if(!(p.wp||p.wd||p.type==='peak'&&(p.ele||0)>=4000))return'';
+  const w=WK[p.id];
+  if(!w){WK[p.id]={load:1};lookWiki(p);return'<div class="wiki"><span style="opacity:.7">Looking up information…</span></div>'}
+  if(w.load)return'<div class="wiki"><span style="opacity:.7">Looking up information…</span></div>';
+  if(w.none||w.err)return w.err?'<div class="wiki"><span style="opacity:.7">Could not load information (no internet?).</span></div>':'';
+  const x=w.x.length>260?w.x.slice(0,w.x.lastIndexOf(' ',250))+'…':w.x;
+  return`<div class="wiki">${w.img?`<img src="${esc(w.img)}" alt="" onerror="this.remove()">`:''}<div>${esc(x)} <a href="${esc(w.u)}" target="_blank" rel="noopener">Read more on Wikipedia</a></div></div>`;
+}
 
 /* ---------- list & settings ---------- */
 function openSheet(id){$(id).classList.add('open')}
