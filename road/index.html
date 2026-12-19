@@ -95,14 +95,14 @@ a{color:var(--blue)}
     <div class="stats">
       <div><b id="sSpd">0</b><span>km/h</span></div>
       <div><b id="sDist">0.0</b><span>km</span></div>
-      <div><b id="sPot">0</b><span>big bumps</span></div>
+      <div><b id="sPot">0</b><span>potholes</span></div>
       <div><b id="sTime">0:00</b><span>time</span></div>
     </div>
     <div class="warn" id="warn"></div>
   </div>
   <div id="map"></div>
   <div class="bot row">
-    <button class="btn ghost" id="bMark">⚠ Mark bump</button>
+    <button class="btn ghost" id="bMark">⚠ Mark pothole</button>
     <button class="btn red" id="bEnd">■ End trip</button>
   </div>
 </section>
@@ -117,6 +117,7 @@ a{color:var(--blue)}
   </div>
   <div class="card"><div class="mix" id="sumMix"></div><div class="leg" id="sumLeg"></div></div>
   <div id="smap"></div>
+  <div class="leg" id="sumKey" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px 14px"></div>
   <div class="card" id="sumWorst"></div>
   <div class="row"><button class="btn" id="bShare">Share picture</button><button class="btn ghost" id="bDel" style="margin-top:12px">Delete</button></div>
   <p style="font-size:12px;margin-top:14px">Scores compare roads on the same vehicle and phone position. A different bus or holder will give slightly different numbers.</p>
@@ -140,7 +141,8 @@ function show(id){document.querySelectorAll('.scr').forEach(s=>s.classList.toggl
 function hav(a,b){const R=6371e3,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,
   h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 const fmtT=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
-const bumps=k=>k+(k===1?' big bump':' big bumps');
+const plur=(k,w)=>k+' '+w+(k===1?'':'s');
+const bumps=tr=>{const c=[0,0,0,0];tr.pots.forEach(p=>c[p[3]||0]++);const o=[plur(c[0]+c[1],'pothole')];if(c[2])o.push(plur(c[2],'speed breaker'));if(c[3])o.push(plur(c[3],'rumble strip'));return o.join(' · ')};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 // ---- choices ----
@@ -153,7 +155,7 @@ const getTrips=()=>{try{return JSON.parse(localStorage.getItem('rp-trips')||'[]'
 function putTrips(t){try{localStorage.setItem('rp-trips',JSON.stringify(t))}catch(e){t.shift();if(t.length)putTrips(t)}}
 function listTrips(){const t=getTrips(),el=$('trips');if(!t.length){el.innerHTML='<p>No trips yet.</p>';return}
   el.innerHTML='';t.slice().reverse().forEach(tr=>{const s=sumOf(tr),d=document.createElement('div');d.className='card trip';
-    d.innerHTML=`<div class="sc" style="background:${CAT[cat(s.avg)][1]}">${s.score}</div><div class="t"><b>${esc(tr.name)}</b><br><small>${new Date(tr.t0).toLocaleDateString(undefined,{day:'numeric',month:'short'})} · ${(s.dist/1000).toFixed(1)} km · ${bumps(s.pots)}</small></div><span>›</span>`;
+    d.innerHTML=`<div class="sc" style="background:${CAT[cat(s.avg)][1]}">${s.score}</div><div class="t"><b>${esc(tr.name)}</b><br><small>${new Date(tr.t0).toLocaleDateString(undefined,{day:'numeric',month:'short'})} · ${(s.dist/1000).toFixed(1)} km · ${bumps(tr)}</small></div><span>›</span>`;
     d.onclick=()=>openSum(tr);el.appendChild(d)})}
 
 // ---- trip summary maths ----
@@ -166,32 +168,74 @@ function sumOf(tr){const by=[0,0,0,0];let dist=0,w=0,worst=null;
   const avg=dist?w/dist:0;return{by,dist,avg,score:dist?score(avg):0,pots:tr.pots.length,worst}}
 
 // ---- live trip state ----
-let motionOK=true,trip=null,map=null,tl=null,lastFix=null,spd=0,watch=null,tick=null,wake=null,gotMotion=false;
-let g=null,sq=0,n=0,pk=0,lastPot=0,seg=null,segLines=[],potDots=[],me=null,secR=[],hist=[];
+let motionOK=true,trip=null,map=null,lastFix=null,spd=0,watch=null,tick=null,wake=null,gotMotion=false;
+let g=null,sq=0,n=0,seg=null,segLines=[],potDots=[],me=null,secR=[],flash=null;
+// bump-shape detection: the shaking is cut into 0.25 s slices; slices well above the usual shaking form an "event"
+let W=null,wins=[],pend=[],ep=null,rec=[],spdH=[],closing=[],lastMark=[-1e9,-1e9,-1e9,-1e9];
+const LAG=6000;                          // slices are scored 6 s late, so rumble strips / speed breakers can be left out
+const fac=()=>VEH[trip.veh][1]*MNT[trip.mnt][1];
 function newTrip(){const d=new Date();return{id:Date.now(),t0:Date.now(),dur:0,veh:cfg.veh,mnt:cfg.mnt,
   name:d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})+', '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),segs:[],pots:[],path:[]}}
+const newWin=t=>({t0:t,sq:0,n:0,pk:0,seg,spd,skip:false});
 
-function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;gotMotion=true;
+function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null||!trip)return;gotMotion=true;
   const v=[a.x,a.y,a.z];if(!g){g=v.slice();return}
   for(let k=0;k<3;k++)g[k]+=.02*(v[k]-g[k]);
   const gl=Math.hypot(g[0],g[1],g[2])||1;
   const up=((v[0]-g[0])*g[0]+(v[1]-g[1])*g[1]+(v[2]-g[2])*g[2])/gl;   // up/down shake, whatever way the phone faces
-  sq+=up*up;n++;if(Math.abs(up)>pk)pk=Math.abs(up);
-  const now=Date.now();
-  if(Math.abs(up)>POTA/(VEH[trip.veh][1]*MNT[trip.mnt][1]) && spd>POTV && now-lastPot>2000 && lastFix){lastPot=now;addPot(Math.abs(up),false)}}
+  sq+=up*up;n++;
+  const now=e.timeStamp||performance.now(),au=Math.abs(up);
+  rec.push([now,au]);if(rec.length>900&&rec[0][0]<now-8000)rec=rec.filter(r=>r[0]>now-8000);
+  if(!W)W=newWin(now);
+  W.sq+=up*up;W.n++;if(au>W.pk)W.pk=au;
+  if(now-W.t0>=250){endWin(W,now);W=newWin(now)}}
 
-function addPot(m,manual){const p=[lastFix[0],lastFix[1],Math.round(m*10)/10,manual?1:0];trip.pots.push(p);drawPot(p);$('sPot').textContent=trip.pots.length;
-  if(navigator.vibrate)navigator.vibrate(60)}
-function drawPot(p){potDots.push(L.circleMarker([p[0],p[1]],{radius:6,color:'#fff',weight:2,fillColor:p[3]?'#a855f7':'#ef4444',fillOpacity:1}).addTo(map))}
+function endWin(w,now){if(!w.n)return;w.rms=Math.sqrt(w.sq/w.n);w.t1=now;pend.push(w);
+  wins.push(w.rms);if(wins.length>40)wins.shift();
+  const base=wins.slice().sort((x,y)=>x-y)[wins.length>>1],f=fac(),thr=Math.max(2.5*base,1/f);
+  if(w.rms>thr||w.pk>POTA/f){
+    if(!ep)ep={t0:w.t0,t1:now,bursts:1,inEv:true,thr,quiet:0,dead:false};
+    else{if(!ep.inEv)ep.bursts++;ep.t1=now;ep.inEv=true;ep.quiet=0}
+    if(now-ep.t0>4000)ep.dead=true;          // shaking on and on = just a rough road, nothing to mark
+  }else if(ep){ep.inEv=false;
+    // only a calm road afterwards closes the event
+    if(w.rms<Math.max(1.5*base,.5/f))ep.quiet+=now-w.t0;else ep.quiet=0;
+    if(now-ep.t0>4000)ep.dead=true;
+    if(ep.quiet>=750){if(!ep.dead)judge(ep);ep=null}}}
+
+function judge(ep){const f=fac(),smp=rec.filter(r=>r[0]>=ep.t0&&r[0]<=ep.t1);if(smp.length<4)return;
+  let peak=0,s2=0;for(const r of smp){if(r[1]>peak)peak=r[1];s2+=r[1]*r[1]}
+  const crest=peak/Math.sqrt(s2/smp.length),dur=ep.t1-ep.t0;
+  // separate jolts: local highs above half the biggest, at least 80 ms apart
+  let jolts=0,lt=-1e9;for(let i=1;i<smp.length-1;i++){const r=smp[i];
+    if(r[1]>=smp[i-1][1]&&r[1]>=smp[i+1][1]&&r[1]>Math.max(.5*peak,1.5/f)&&r[0]-lt>=80){jolts++;lt=r[0]}}
+  // did the driver slow down just before? (speed breakers)
+  let before=0,at=1e9;for(const [t,v] of spdH){if(t>=ep.t0-8000&&t<ep.t0-1000&&v>before)before=v;if(t>=ep.t0-1500&&t<=ep.t1+1500&&v<at)at=v}
+  if(at===1e9)at=spd;if(at<5/3.6)return;
+  const slowed=before-at>=8/3.6&&at<=.8*before;
+  const kind=(ep.bursts>=3||(jolts>=5&&crest<3.2&&dur>=500))?3:(slowed&&peak>=2.5/f)?2:(peak>=POTA/f&&at>POTV)?0:-1;
+  if(kind<0)return;
+  if(kind>=2)for(const w of pend)if(w.t1>ep.t0-100&&w.t0<ep.t1+100)w.skip=true;   // on purpose: not held against the road
+  const gap=[2000,0,3000,15000][kind],now=performance.now();
+  if(now-lastMark[kind]<gap)return;lastMark[kind]=now;
+  addPot(peak,kind);
+  flash={k:kind,until:now+3500};live()}
+
+const KIND=[['Pothole','#ef4444'],['Marked by you','#a855f7'],['Speed breaker','#3d7bff'],['Rumble strips','#22d3ee']];
+const kindOf=p=>p[3]||0;
+function addPot(m,kind){if(!lastFix)return;const p=[lastFix[0],lastFix[1],Math.round(m*10)/10,kind];trip.pots.push(p);drawPot(p);countPots();
+  if(navigator.vibrate&&kind!==3)navigator.vibrate(60)}
+function countPots(){$('sPot').textContent=trip.pots.filter(p=>kindOf(p)===0||kindOf(p)===1).length}
+function drawPot(p){potDots.push(L.circleMarker([p[0],p[1]],{radius:6,color:'#fff',weight:2,fillColor:KIND[kindOf(p)][1],fillOpacity:1}).addTo(map))}
 
 function onFix(pos){const c=pos.coords,p=[c.latitude,c.longitude],t=pos.timestamp||Date.now();
   if(c.accuracy>60){$('sub').textContent='Weak GPS (±'+Math.round(c.accuracy)+' m)';return}
   if(lastFix){const d=hav(lastFix,p),dt=(t-lastFix[2])/1000;
-    if(d<2&&dt<5)return;
+    if(d<2&&dt<5){spd=d/Math.max(dt,1);spdH.push([performance.now(),spd]);return}
     const sv=c.speed!=null&&c.speed>=0?c.speed:(dt>0?d/dt:0);
     if(sv>70)return;                       // GPS jump, ignore
-    spd=sv;
-    if(d>0){if(!seg)seg={p:[[lastFix[0],lastFix[1]]],d:0,rs:[],rw:0};
+    spd=sv;spdH.push([performance.now(),spd]);if(spdH.length>60)spdH.shift();
+    if(d>0){if(!seg)seg={p:[[lastFix[0],lastFix[1]]],d:0,sq:0,n:0};
       seg.p.push(p);seg.d+=d;trip.dist=(trip.dist||0)+d;
       if(seg.d>=SEGM)closeSeg()}
   }else{map.setView(p,16)}
@@ -200,20 +244,24 @@ function onFix(pos){const c=pos.coords,p=[c.latitude,c.longitude],t=pos.timestam
   if(map.getBounds&&!map.getBounds().pad(-.2).contains(p))map.panTo(p);
   live()}
 
-function closeSeg(){const r=seg.rw?seg.rs.reduce((a,b)=>a+b,0)/seg.rw:null;
-  if(r!=null){const s={p:seg.p.map(q=>[+q[0].toFixed(5),+q[1].toFixed(5)]),d:Math.round(seg.d),r:Math.round(r*100)/100,c:cat(r)};
-    trip.segs.push(s);segLines.push(L.polyline(s.p,{color:CAT[s.c][1],weight:7,opacity:.95}).addTo(map))}
-  const last=seg.p[seg.p.length-1];seg={p:[last],d:0,rs:[],rw:0}}
+// a 100 m piece is coloured once all its slices are scored
+function closeSeg(){closing.push([performance.now(),seg]);const last=seg.p[seg.p.length-1];seg={p:[last],d:0,sq:0,n:0}}
+function finSeg(sg){if(!sg.n)return;const r=Math.sqrt(sg.sq/sg.n);
+  const s={p:sg.p.map(q=>[+q[0].toFixed(5),+q[1].toFixed(5)]),d:Math.round(sg.d),r:Math.round(r*100)/100,c:cat(r)};
+  trip.segs.push(s);segLines.push(L.polyline(s.p,{color:CAT[s.c][1],weight:7,opacity:.95}).addTo(map))}
+function commit(upto){const f=fac();
+  while(pend.length&&pend[0].t1<=upto){const w=pend.shift();
+    // speed-normalised; f<1 for vehicles that shake more by themselves
+    if(!w.skip&&w.seg&&w.spd>=MINV){w.seg.sq+=w.sq*13.9/Math.max(w.spd,4)*f*f;w.seg.n+=w.n}}
+  while(closing.length&&closing[0][0]<=upto-500)finSeg(closing.shift()[1])}
 
 function second(){if(!trip)return;trip.dur++;
-  const rms=n?Math.sqrt(sq/n):0;sq=0;n=0;const peak=pk;pk=0;
-  const f=VEH[trip.veh][1]*MNT[trip.mnt][1];
+  const rms=n?Math.sqrt(sq/n):0;sq=0;n=0;
+  const f=fac();
   $('shake').style.width=Math.min(100,rms/3*100)+'%';
-  if(spd>=MINV&&rms>0){// speed-normalised; f<1 for vehicles that shake more by themselves
-    const rn=rms*Math.sqrt(13.9/Math.max(spd,4))*f;
-    if(seg){seg.rs.push(rn);seg.rw++}
-    secR.push(rn);if(secR.length>8)secR.shift()}
+  if(spd>=MINV&&rms>0){secR.push(rms*Math.sqrt(13.9/Math.max(spd,4))*f);if(secR.length>8)secR.shift()}
   else secR=[];
+  commit(performance.now()-LAG);
   $('sTime').textContent=fmtT(trip.dur);
   if(trip.dur%10===0)saveCur();
   if(trip.dur===8&&!gotMotion)warn('This phone is not sending motion data. On iPhone, allow "Motion & Orientation" when asked; on a computer this cannot work.');
@@ -223,6 +271,7 @@ function live(){$('sSpd').textContent=Math.round(spd*3.6);$('sDist').textContent
   const dot=$('dot');
   if(!lastFix){$('lab').textContent='Starting…';return}
   if(spd<MINV){dot.style.background='#334';dot.textContent='–';$('lab').textContent='Paused';$('sub').textContent='Moving slowly — measuring starts above 10 km/h';return}
+  if(flash&&performance.now()<flash.until){dot.style.background=KIND[flash.k][1];dot.textContent='!';$('lab').textContent=KIND[flash.k][0];$('sub').textContent=flash.k===0?'Counted against the road':'On purpose — not counted against the road';return}
   if(!secR.length){$('lab').textContent='Measuring…';$('sub').textContent='';return}
   const r=secR.reduce((a,b)=>a+b,0)/secR.length,c=cat(r);
   dot.style.background=CAT[c][1];dot.textContent=score(r);$('lab').textContent=CAT[c][0];$('sub').textContent='Road score now (100 = glass smooth)'}
@@ -241,12 +290,12 @@ async function begin(resumed){
   if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
     try{motionOK=(await DeviceMotionEvent.requestPermission())==='granted'}catch(e){}}
   if(!navigator.geolocation){alert('This phone has no location.');return}
-  trip=resumed||newTrip();g=null;sq=n=pk=0;secR=[];seg=null;lastFix=null;spd=0;gotMotion=false;
+  trip=resumed||newTrip();g=null;sq=n=0;secR=[];seg=null;W=null;wins=[];pend=[];ep=null;rec=[];spdH=[];closing=[];flash=null;lastMark=[-1e9,-1e9,-1e9,-1e9];lastFix=null;spd=0;gotMotion=false;
   show('live');warn(motionOK?'':'Motion access was refused, so bumps can\'t be felt. iPhone: close the app fully (swipe it away), open it again and tap Allow.');
   if(!map)map=initMap($('map'));else map.invalidateSize();
   segLines.forEach(l=>l.remove());potDots.forEach(d=>d.remove());segLines=[];potDots=[];if(me){me.remove();me=null}
   for(const s of trip.segs)segLines.push(L.polyline(s.p,{color:CAT[s.c][1],weight:7,opacity:.95}).addTo(map));
-  trip.pots.forEach(drawPot);$('sPot').textContent=trip.pots.length;
+  trip.pots.forEach(drawPot);countPots();
   if(trip.path.length)map.setView(trip.path[trip.path.length-1],15);
   setTimeout(()=>map.invalidateSize(),100);
   window.addEventListener('devicemotion',onMotion);
@@ -260,20 +309,20 @@ function saveCur(){if(trip)try{localStorage.setItem('rp-cur',JSON.stringify(trip
 function stop(){window.removeEventListener('devicemotion',onMotion);if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;clearInterval(tick);
   if(wake){wake.release().catch(()=>{});wake=null}}
 
-function finish(tr){if(seg&&seg.d>30&&seg.rw)closeSeg();localStorage.removeItem('rp-cur');
+function finish(tr){if(tr===trip){if(ep&&!ep.dead){judge(ep)}ep=null;commit(1e15);if(seg&&seg.d>30&&seg.n)finSeg(seg);seg=null}localStorage.removeItem('rp-cur');
   if(!tr.segs.length){alert('Not enough driving to score — the trip was not saved. Measuring needs at least 100 m above 10 km/h.');return null}
   delete tr.path;const t=getTrips();t.push(tr);while(t.length>40)t.shift();putTrips(t);return tr}
 
 $('bStart').onclick=()=>begin(null);
 $('bEnd').onclick=()=>{if(!confirm('End this trip?'))return;stop();const tr=finish(trip);trip=null;listTrips();if(tr)openSum(tr);else show('home')};
-$('bMark').onclick=()=>{if(!lastFix){alert('Waiting for GPS first.');return}addPot(0,true)};
+$('bMark').onclick=()=>{if(!lastFix){alert('Waiting for GPS first.');return}addPot(0,1)};
 
 // ---- summary ----
 let smap=null,cur=null;
 function openSum(tr){cur=tr;const s=sumOf(tr);show('sum');
   $('sumT').textContent=tr.name;$('sumScore').textContent=s.score;$('sumScore').style.color=CAT[cat(s.avg)][1];
   $('sumLab').textContent=CAT[cat(s.avg)][0]+' road overall';
-  $('sumMeta').textContent=`${(s.dist/1000).toFixed(1)} km · ${fmtT(tr.dur)} · ${VEH[tr.veh][0]} · ${bumps(s.pots)}`;
+  $('sumMeta').textContent=`${(s.dist/1000).toFixed(1)} km · ${fmtT(tr.dur)} · ${VEH[tr.veh][0]} · ${bumps(tr)}`;
   $('sumMix').innerHTML=s.by.map((d,i)=>d?`<div style="flex:${d};background:${CAT[i][1]}"></div>`:'').join('');
   $('sumLeg').innerHTML=s.by.map((d,i)=>`<div><i style="background:${CAT[i][1]}"></i>${CAT[i][0]} ${s.dist?Math.round(d/s.dist*100):0}%</div>`).join('');
   $('sumWorst').innerHTML=s.worst?`<b>Worst stretch</b><p>About ${(tr.segs.slice(s.worst.a,s.worst.b+1).reduce((a,x)=>a+x.d,0)/1000).toFixed(1)} km scoring ${score(s.worst.r)}, starting ${(tr.segs.slice(0,s.worst.a).reduce((a,x)=>a+x.d,0)/1000).toFixed(1)} km into the trip. Shown with a white outline on the map.</p>`:'<b>Short trip</b><p>Drive at least 500 m for a worst stretch.</p>';
@@ -281,7 +330,8 @@ function openSum(tr){cur=tr;const s=sumOf(tr);show('sum');
     const all=[];
     if(s.worst)tr.segs.slice(s.worst.a,s.worst.b+1).forEach(x=>L.polyline(x.p,{color:'#fff',weight:13,opacity:.9}).addTo(smap));
     tr.segs.forEach(x=>{L.polyline(x.p,{color:CAT[x.c][1],weight:6}).addTo(smap);all.push(...x.p)});
-    tr.pots.forEach(p=>L.circleMarker([p[0],p[1]],{radius:5,color:'#fff',weight:2,fillColor:p[3]?'#a855f7':'#ef4444',fillOpacity:1}).addTo(smap));
+    tr.pots.forEach(p=>L.circleMarker([p[0],p[1]],{radius:5,color:'#fff',weight:2,fillColor:KIND[p[3]||0][1],fillOpacity:1}).addTo(smap));
+    $('sumKey').innerHTML=KIND.map((k,i)=>tr.pots.some(p=>(p[3]||0)===i)?`<span><i style="background:${k[1]}"></i>${k[0]}</span>`:'').join('');
     if(all.length)smap.fitBounds(all,{padding:[20,20]})},60)}
 $('bBack').onclick=()=>{show('home');listTrips()};
 $('bDel').onclick=()=>{if(!confirm('Delete this trip?'))return;putTrips(getTrips().filter(t=>t.id!==cur.id));show('home');listTrips()};
@@ -298,11 +348,11 @@ $('bShare').onclick=async()=>{const tr=cur,s=sumOf(tr),W=1080,H=1350,c=document.
   x.fillStyle='rgba(255,255,255,.04)';x.fillRect(box[0],box[1],box[2],box[3]);
   x.lineCap=x.lineJoin='round';
   tr.segs.forEach(q=>{x.strokeStyle=CAT[q.c][1];x.lineWidth=14;x.beginPath();q.p.forEach((p,i)=>{const [u,v]=P(p);i?x.lineTo(u,v):x.moveTo(u,v)});x.stroke()});
-  tr.pots.forEach(p=>{const [u,v]=P(p);x.fillStyle=p[3]?'#a855f7':'#ef4444';x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();x.arc(u,v,11,0,7);x.fill();x.stroke()});
+  tr.pots.forEach(p=>{const [u,v]=P(p);x.fillStyle=KIND[p[3]||0][1];x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();x.arc(u,v,11,0,7);x.fill();x.stroke()});
   // score
   x.fillStyle=CAT[cat(s.avg)][1];x.font='800 150px system-ui,sans-serif';x.fillText(s.score,70,1000);
   x.fillStyle='#e8eeff';x.font='700 46px system-ui,sans-serif';x.fillText(CAT[cat(s.avg)][0]+' road',70,1070);
-  x.fillStyle='#8d9bc0';x.font='38px system-ui,sans-serif';x.fillText(`${(s.dist/1000).toFixed(1)} km · ${fmtT(tr.dur)} · ${bumps(s.pots)}`,70,1130);
+  x.fillStyle='#8d9bc0';{const t=`${(s.dist/1000).toFixed(1)} km · ${fmtT(tr.dur)} · ${bumps(tr)}`;let fs=38;do{x.font=fs+'px system-ui,sans-serif'}while(x.measureText(t).width>940&&--fs>20);x.fillText(t,70,1130)}
   let px=70;s.by.forEach((v,i)=>{const w=s.dist?v/s.dist*940:0;x.fillStyle=CAT[i][1];x.fillRect(px,1170,w,30);px+=w});
   x.font='32px system-ui,sans-serif';s.by.forEach((v,i)=>{x.fillStyle=CAT[i][1];x.fillText(`${CAT[i][0]} ${s.dist?Math.round(v/s.dist*100):0}%`,70+i*240,1250)});
   x.fillStyle='#5b678a';x.font='26px system-ui,sans-serif';x.fillText('Score out of 100 · measured with a phone',70,1310);
