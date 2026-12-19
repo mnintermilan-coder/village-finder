@@ -50,6 +50,10 @@ p{margin:6px 0;color:var(--dim)}
 .bar i{display:block;height:100%;background:var(--blue);width:0;transition:width .15s}
 .bot{padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);background:var(--pine);border-top:1px solid var(--line)}
 .bot .btn{margin-top:0}
+#ahead{display:none;margin-top:8px;border-radius:12px;padding:12px 14px;font-size:20px;font-weight:800;color:#fff;background:#dc2626;animation:pulse 1s ease-in-out 3}
+#ahead.br{background:#1d4fd8}
+#ahead small{display:block;font-size:13px;font-weight:500;opacity:.85}
+@keyframes pulse{50%{transform:scale(1.03)}}
 .warn{background:rgba(234,179,8,.12);border:1px solid rgba(234,179,8,.4);color:#fde68a;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:8px;display:none}
 .mix{display:flex;height:16px;border-radius:8px;overflow:hidden;margin:10px 0}
 .leg{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:14px}
@@ -77,6 +81,9 @@ a{color:var(--blue)}
   <div class="chips" id="veh"></div>
   <h2>Phone is</h2>
   <div class="chips" id="mnt"></div>
+  <h2>Warn me about potholes ahead</h2>
+  <div class="chips" id="wrn"></div>
+  <p style="font-size:13px" id="known"></p>
   <button class="btn" id="bStart">▶ Start trip</button>
   <p style="font-size:13px">Keep the app open with the screen on. Best results: phone resting still (holder, dashboard or lap), not in your hand.</p>
   <h2>Past trips</h2>
@@ -98,6 +105,7 @@ a{color:var(--blue)}
       <div><b id="sPot">0</b><span>potholes</span></div>
       <div><b id="sTime">0:00</b><span>time</span></div>
     </div>
+    <div id="ahead"></div>
     <div class="warn" id="warn"></div>
   </div>
   <div id="map"></div>
@@ -134,7 +142,7 @@ const LIM=[.6,1.1,1.8];               // m/s² (speed-normalised) borders betwee
 const SEGM=100, MINV=10/3.6, POTV=15/3.6, POTA=6;
 const TILE='https://tile.openstreetmap.org/{z}/{x}/{y}.png';   // free, no key; darkened with CSS
 const ATTR='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-let cfg=JSON.parse(localStorage.getItem('rp-cfg')||'{"veh":"car","mnt":"hold"}');
+let cfg=JSON.parse(localStorage.getItem('rp-cfg')||'{"veh":"car","mnt":"hold"}');if(!cfg.wrn)cfg.wrn='voice';
 const cat=r=>r<LIM[0]?0:r<LIM[1]?1:r<LIM[2]?2:3;
 const score=r=>Math.round(Math.max(0,Math.min(100,100-r*40)));
 function show(id){document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));if(id!=='live')setTimeout(()=>map&&map.invalidateSize(),50)}
@@ -148,7 +156,8 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 // ---- choices ----
 function chips(el,obj,key){el.innerHTML='';for(const k in obj){const b=document.createElement('button');b.className='chip'+(cfg[key]===k?' on':'');b.textContent=obj[k][0];
   b.onclick=()=>{cfg[key]=k;localStorage.setItem('rp-cfg',JSON.stringify(cfg));chips(el,obj,key)};el.appendChild(b)}}
-chips($('veh'),VEH,'veh');chips($('mnt'),MNT,'mnt');
+const WRN={voice:['🔊 Voice + beep',1],beep:['🔔 Beep only',1],off:['Off',1]};
+chips($('veh'),VEH,'veh');chips($('mnt'),MNT,'mnt');chips($('wrn'),WRN,'wrn');
 
 // ---- stored trips ----
 const getTrips=()=>{try{return JSON.parse(localStorage.getItem('rp-trips')||'[]')}catch(e){return[]}};
@@ -223,10 +232,43 @@ function judge(ep){const f=fac(),smp=rec.filter(r=>r[0]>=ep.t0&&r[0]<=ep.t1);if(
 
 const KIND=[['Pothole','#ef4444'],['Marked by you','#a855f7'],['Speed breaker','#3d7bff'],['Rumble strips','#22d3ee']];
 const kindOf=p=>p[3]||0;
-function addPot(m,kind){if(!lastFix)return;const p=[lastFix[0],lastFix[1],Math.round(m*10)/10,kind];trip.pots.push(p);drawPot(p);countPots();
+function addPot(m,kind){if(!lastFix)return;const p=[lastFix[0],lastFix[1],Math.round(m*10)/10,kind,hd==null?null:Math.round(hd)];trip.pots.push(p);drawPot(p);countPots();
   if(navigator.vibrate&&kind!==3)navigator.vibrate(60)}
 function countPots(){$('sPot').textContent=trip.pots.filter(p=>kindOf(p)===0||kindOf(p)===1).length}
 function drawPot(p){potDots.push(L.circleMarker([p[0],p[1]],{radius:6,color:'#fff',weight:2,fillColor:KIND[kindOf(p)][1],fillOpacity:1}).addTo(map))}
+
+// ---- warnings: potholes and speed breakers this phone found on earlier trips ----
+let hz=[],hd=null,prevP=null,hzDots=[],active=null,actx=null;
+const RAD=Math.PI/180;
+function bear(a,b){const y=Math.sin((b[1]-a[1])*RAD)*Math.cos(b[0]*RAD),x=Math.cos(a[0]*RAD)*Math.sin(b[0]*RAD)-Math.sin(a[0]*RAD)*Math.cos(b[0]*RAD)*Math.cos((b[1]-a[1])*RAD);return(Math.atan2(y,x)/RAD+360)%360}
+const adiff=(a,b)=>((a-b+540)%360)-180;
+function buildHz(){hz=[];
+  for(const tr of getTrips())for(const p of tr.pots){const k=p[3]||0;if(k===3)continue;const gr=k===2?'b':'p',h0=p[4]==null?null:p[4];
+    const m=hz.find(h=>h.g===gr&&hav([h.lat,h.lon],p)<25&&(h.hd==null||h0==null||Math.abs(adiff(h.hd,h0))<60));
+    if(m){m.n++;m.lat+=(p[0]-m.lat)/m.n;m.lon+=(p[1]-m.lon)/m.n}else hz.push({lat:p[0],lon:p[1],g:gr,n:1,hd:h0,warned:-1e9})}
+  return hz}
+function knownText(){const h=buildHz(),a=h.filter(x=>x.g==='p').length,b=h.length-a;
+  $('known').textContent=h.length?`This phone knows ${a} pothole${a===1?'':'s'} and ${b} speed breaker${b===1?'':'s'} from your earlier trips. You get a warning when you drive towards one again.`:'Warnings start once you have recorded a trip: the app warns you about the potholes it found when you drive that road again.'}
+function unlockSound(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+  try{if(cfg.wrn==='voice'&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}}
+function beep(){if(!actx)return;const t=actx.currentTime;for(const d of [0,.22]){const o=actx.createOscillator(),gn=actx.createGain();o.frequency.value=880;
+  gn.gain.setValueAtTime(.0001,t+d);gn.gain.exponentialRampToValueAtTime(.5,t+d+.02);gn.gain.exponentialRampToValueAtTime(.0001,t+d+.16);o.connect(gn).connect(actx.destination);o.start(t+d);o.stop(t+d+.18)}}
+function say(t){try{if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-IN';u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
+const hzName=h=>h.g==='b'?'Speed breaker':'Pothole';
+function showAhead(h,d){const el=$('ahead');el.className=h.g==='b'?'br':'';
+  el.innerHTML=`⚠ ${hzName(h)} in ${d<100?Math.round(d/10)*10:Math.round(d/50)*50} m<small>${h.n>1?'Recorded '+h.n+' times before':'Recorded on an earlier trip'}</small>`;el.style.display='block'}
+function lookAhead(p){
+  if(active){const d=hav(p,[active.lat,active.lon]),da=Math.abs(adiff(bear(p,[active.lat,active.lon]),hd??0));
+    if(d<12||da>90||d>600){active=null;$('ahead').style.display='none'}else showAhead(active,d)}
+  if(cfg.wrn==='off'||hd==null||spd<MINV)return;
+  const look=Math.max(150,Math.min(400,spd*12)),now=performance.now();let best=null;
+  for(const h of hz){if(h===active||now-h.warned<120000)continue;const d=hav(p,[h.lat,h.lon]);if(d>look||d<20)continue;
+    const da=adiff(bear(p,[h.lat,h.lon]),hd);if(Math.abs(da)>35||d*Math.sin(Math.abs(da)*RAD)>25)continue;   // on the road in front of you
+    if(h.hd!=null&&Math.abs(adiff(h.hd,hd))>60)continue;                                          // found going the other way
+    if(!best||d<best.d)best={h,d}}
+  if(!best)return;best.h.warned=now;active=best.h;showAhead(best.h,best.d);
+  if(navigator.vibrate)navigator.vibrate([200,100,200]);
+  beep();if(cfg.wrn==='voice')setTimeout(()=>say(`${hzName(best.h)} ahead, ${Math.round(best.d/50)*50||50} metres`),450)}
 
 function onFix(pos){const c=pos.coords,p=[c.latitude,c.longitude],t=pos.timestamp||Date.now();
   if(c.accuracy>60){$('sub').textContent='Weak GPS (±'+Math.round(c.accuracy)+' m)';return}
@@ -239,6 +281,8 @@ function onFix(pos){const c=pos.coords,p=[c.latitude,c.longitude],t=pos.timestam
       seg.p.push(p);seg.d+=d;trip.dist=(trip.dist||0)+d;
       if(seg.d>=SEGM)closeSeg()}
   }else{map.setView(p,16)}
+  if(!prevP)prevP=p;else if(hav(prevP,p)>=10){hd=bear(prevP,p);prevP=p}
+  lookAhead(p);
   lastFix=[p[0],p[1],t];trip.path.push([+p[0].toFixed(5),+p[1].toFixed(5)]);
   if(!me)me=L.circleMarker(p,{radius:8,color:'#fff',weight:3,fillColor:'#3d7bff',fillOpacity:1}).addTo(map);else me.setLatLng(p);
   if(map.getBounds&&!map.getBounds().pad(-.2).contains(p))map.panTo(p);
@@ -286,15 +330,18 @@ function initMap(el){const m=L.map(el,{zoomControl:false,attributionControl:true
   L.tileLayer(TILE,{attribution:ATTR,maxZoom:19}).addTo(m);m.attributionControl.setPrefix(false);m.setView([22.5,79],5);return m}
 
 async function begin(resumed){
+  unlockSound();   // sound and voice must be switched on straight from the tap
   // iPhone asks permission for motion; this must happen straight from the tap
   if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
     try{motionOK=(await DeviceMotionEvent.requestPermission())==='granted'}catch(e){}}
   if(!navigator.geolocation){alert('This phone has no location.');return}
-  trip=resumed||newTrip();g=null;sq=n=0;secR=[];seg=null;W=null;wins=[];pend=[];ep=null;rec=[];spdH=[];closing=[];flash=null;lastMark=[-1e9,-1e9,-1e9,-1e9];lastFix=null;spd=0;gotMotion=false;
+  trip=resumed||newTrip();g=null;sq=n=0;secR=[];seg=null;W=null;wins=[];pend=[];ep=null;rec=[];spdH=[];closing=[];flash=null;lastMark=[-1e9,-1e9,-1e9,-1e9];hd=null;prevP=null;active=null;$('ahead').style.display='none';lastFix=null;spd=0;gotMotion=false;
   show('live');warn(motionOK?'':'Motion access was refused, so bumps can\'t be felt. iPhone: close the app fully (swipe it away), open it again and tap Allow.');
   if(!map)map=initMap($('map'));else map.invalidateSize();
   segLines.forEach(l=>l.remove());potDots.forEach(d=>d.remove());segLines=[];potDots=[];if(me){me.remove();me=null}
   for(const s of trip.segs)segLines.push(L.polyline(s.p,{color:CAT[s.c][1],weight:7,opacity:.95}).addTo(map));
+  hzDots.forEach(d=>d.remove());hzDots=[];
+  for(const h of buildHz())hzDots.push(L.circleMarker([h.lat,h.lon],{radius:5,color:h.g==='b'?'#3d7bff':'#ef4444',weight:2,fill:false,opacity:.8}).addTo(map));
   trip.pots.forEach(drawPot);countPots();
   if(trip.path.length)map.setView(trip.path[trip.path.length-1],15);
   setTimeout(()=>map.invalidateSize(),100);
@@ -314,7 +361,7 @@ function finish(tr){if(tr===trip){if(ep&&!ep.dead){judge(ep)}ep=null;commit(1e15
   delete tr.path;const t=getTrips();t.push(tr);while(t.length>40)t.shift();putTrips(t);return tr}
 
 $('bStart').onclick=()=>begin(null);
-$('bEnd').onclick=()=>{if(!confirm('End this trip?'))return;stop();const tr=finish(trip);trip=null;listTrips();if(tr)openSum(tr);else show('home')};
+$('bEnd').onclick=()=>{if(!confirm('End this trip?'))return;stop();const tr=finish(trip);trip=null;listTrips();knownText();if(tr)openSum(tr);else show('home')};
 $('bMark').onclick=()=>{if(!lastFix){alert('Waiting for GPS first.');return}addPot(0,1)};
 
 // ---- summary ----
@@ -333,7 +380,7 @@ function openSum(tr){cur=tr;const s=sumOf(tr);show('sum');
     tr.pots.forEach(p=>L.circleMarker([p[0],p[1]],{radius:5,color:'#fff',weight:2,fillColor:KIND[p[3]||0][1],fillOpacity:1}).addTo(smap));
     $('sumKey').innerHTML=KIND.map((k,i)=>tr.pots.some(p=>(p[3]||0)===i)?`<span><i style="background:${k[1]}"></i>${k[0]}</span>`:'').join('');
     if(all.length)smap.fitBounds(all,{padding:[20,20]})},60)}
-$('bBack').onclick=()=>{show('home');listTrips()};
+$('bBack').onclick=()=>{show('home');listTrips();knownText()};
 $('bDel').onclick=()=>{if(!confirm('Delete this trip?'))return;putTrips(getTrips().filter(t=>t.id!==cur.id));show('home');listTrips()};
 
 // ---- share picture (drawn here, no map pictures needed) ----
@@ -365,7 +412,7 @@ $('bShare').onclick=async()=>{const tr=cur,s=sumOf(tr),W=1080,H=1350,c=document.
   if(t&&t.segs){$('resume').style.display='block';
     $('bRes').onclick=()=>{$('resume').style.display='none';begin(t)};
     $('bResSave').onclick=()=>{$('resume').style.display='none';seg=null;const tr=finish(t);listTrips();if(tr)openSum(tr)}}})();
-listTrips();
+listTrips();knownText();
 </script>
 </body>
 </html>
