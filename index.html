@@ -24,6 +24,8 @@ html,body{height:100%;background:#000;color:var(--snow);font:16px/1.4 system-ui,
 button{font:inherit;color:inherit;border:0;cursor:pointer}
 a{color:inherit}
 #video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:linear-gradient(#5b7d8f,#a7b9a0 60%,#4d5e3f)}
+#terr{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.tag.hid{opacity:.55}
 #layer{position:fixed;inset:0;overflow:hidden;touch-action:none}
 .tag{position:absolute;left:0;top:0;will-change:transform;pointer-events:auto}
 .tag .pill{background:rgba(16,32,26,.86);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.25);border-radius:9px;padding:5px 10px;line-height:20px;white-space:nowrap;transform:translateX(-50%);display:inline-block;position:relative}
@@ -85,6 +87,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 </head>
 <body>
 <video id="video" playsinline muted autoplay></video>
+<canvas id="terr" aria-hidden="true"></canvas>
 <div id="layer"></div>
 <div id="cross"></div>
 <div id="tape"><div id="tapeIn"></div></div>
@@ -112,13 +115,16 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="set" for="rOff">Compass correction: <span id="vOff"></span>°</label>
   <input type="range" id="rOff" min="-30" max="30" step="1">
   <p class="note">Point at a place you know. If its tag is off to one side, nudge this until it lines up.</p>
+  <label class="chk"><input type="checkbox" id="cLines"> Draw mountain outlines</label>
+  <p class="note">Outlines and summits are worked out from free elevation data (about 3 MB the first time in a new area). If they sit a little off the real mountains, drag the screen to line them up.</p>
+  <div class="row"><button class="btn" id="bAlign">Reset line-up</button></div>
   <label class="chk"><input type="checkbox" id="cPeak"> Show mountain peaks and their height (up to 80 km away)</label>
   <label class="chk"><input type="checkbox" id="cHam"> Show hamlets (very small places)</label>
   <label class="chk"><input type="checkbox" id="cCity"> Show city areas and neighbourhoods</label>
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use (40 km)</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Your saved area works with no internet.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Tap any place to open it in Google Maps.<br>Version 11</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 12</p>
 </div>
 
 <div id="start">
@@ -156,8 +162,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 <script>
 {
 const $=id=>document.getElementById(id);
-const S={lat:null,lon:null,alt:null,acc:null,heading:null,manual:false,places:[],sel:null,fetchedAt:null,loading:false,error:'',compassOK:false};
-const DEF={rad:15,fov:50,off:0,ham:true,far:true,city:false,peaks:true,sim:'',max:7};
+const S={pitch:0,lat:null,lon:null,alt:null,acc:null,heading:null,manual:false,places:[],sel:null,fetchedAt:null,loading:false,error:'',compassOK:false};
+const DEF={rad:15,fov:50,off:0,ham:true,far:true,city:false,peaks:true,lines:true,voff:0,sim:'',max:7};
 const PEAKR=80;// km: big peaks are seen from far away
 const SPOTS=[
  ['','Use my real GPS location'],
@@ -231,6 +237,7 @@ function startCompass(){
   let gotAbs=false;
   window.addEventListener('deviceorientationabsolute',e=>{if(e.alpha==null)return;gotAbs=true;pushHeading(fromEuler(e.alpha,e.beta,e.gamma))},true);
   window.addEventListener('deviceorientation',e=>{
+    if(e.beta!=null&&Math.abs((screen.orientation&&screen.orientation.angle)||window.orientation||0)!==90){S.hasPitch=true;S.pitch+=((e.beta-90)-S.pitch)*.15}
     if(e.webkitCompassHeading!=null){let h=e.webkitCompassHeading;const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;pushHeading((h+so+360)%360);return}
     if(!gotAbs&&e.absolute&&e.alpha!=null)pushHeading(fromEuler(e.alpha,e.beta,e.gamma));
   },true);
@@ -238,9 +245,12 @@ function startCompass(){
 }
 // drag to turn (fallback when there is no compass)
 let drag=null;
-$('layer').addEventListener('pointerdown',e=>{if(e.target.closest('.tag'))return;drag={x:e.clientX,h:S.heading||0}});
-window.addEventListener('pointermove',e=>{if(!drag||S.compassOK)return;S.heading=(drag.h-(e.clientX-drag.x)/innerWidth*cfg.fov+360)%360});
-window.addEventListener('pointerup',()=>drag=null);
+$('layer').addEventListener('pointerdown',e=>{if(e.target.closest('.tag'))return;drag={x:e.clientX,y:e.clientY,h:S.heading||0,off:cfg.off,v:cfg.voff}});
+window.addEventListener('pointermove',e=>{if(!drag)return;const pxd=innerWidth/cfg.fov;
+  if(TER)cfg.voff=Math.round((drag.v+(drag.y-e.clientY)/pxd)*10)/10;
+  const dx=(e.clientX-drag.x)/pxd;
+  if(!S.compassOK)S.heading=(drag.h-dx+360)%360;else if(TER)cfg.off=Math.round((drag.off-dx)*10)/10;});
+window.addEventListener('pointerup',()=>{if(drag)saveCfg();drag=null});
 
 /* ---------- GPS ---------- */
 function startGPS(){
@@ -258,7 +268,98 @@ function applySpot(){
 }
 function setPos(lat,lon,alt,acc){
   S.lat=lat;S.lon=lon;S.alt=alt;S.acc=acc;S.error='';
-  usePlaces();
+  usePlaces();terrain();
+}
+
+/* ---------- terrain: free elevation tiles, turned into ridge lines ---------- */
+const TZ=10,TR=80,AST=.25,NR=1440,K=.13;// zoom, radius km, degrees per ray, rays, air refraction
+const TT={};let TER=null,terrBusy=null;
+function txy(lat,lon){const n=1<<TZ,sn=Math.sin(rad(lat));return[(lon+180)/360*n*256,(.5-Math.log((1+sn)/(1-sn))/(4*Math.PI))*n*256]}
+function tile(x,y){
+  const k=x+'/'+y;if(TT[k])return TT[k].p;
+  const o=TT[k]={d:null};
+  o.p=new Promise(res=>{const im=new Image();im.crossOrigin='anonymous';
+    im.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+      const px=g.getImageData(0,0,256,256).data,d=new Float32Array(65536);for(let i=0;i<65536;i++)d[i]=px[i*4]*256+px[i*4+1]+px[i*4+2]/256-32768;o.d=d}catch(e){}res()};
+    im.onerror=()=>{delete TT[k];res()};
+    im.src=`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${TZ}/${x}/${y}.png`});
+  return o.p;
+}
+function rawH(gx,gy){const t=TT[(gx>>8)+'/'+(gy>>8)];if(!t||!t.d)return NaN;return t.d[(gy&255)*256+(gx&255)]}
+function elev(lat,lon){
+  const[fx,fy]=txy(lat,lon),x=Math.floor(fx),y=Math.floor(fy),u=fx-x,v=fy-y;
+  const a=rawH(x,y),b=rawH(x+1,y),c=rawH(x,y+1),d=rawH(x+1,y+1);
+  if(isNaN(b+c+d))return a;
+  return a*(1-u)*(1-v)+b*u*(1-v)+c*(1-u)*v+d*u*v;
+}
+const angle=(dh,d)=>deg(Math.atan((dh-d*d*(1-K)/(2*R))/d));
+async function terrain(){
+  if(!cfg.lines||S.lat==null)return;
+  if(TER&&dist(S.lat,S.lon,TER.lat,TER.lon)<400)return;
+  if(terrBusy&&dist(S.lat,S.lon,terrBusy[0],terrBusy[1])<400)return;
+  const lat=S.lat,lon=S.lon,me=terrBusy=[lat,lon];S.terr='load';status();
+  const dla=TR/111.32,dlo=TR/(111.32*Math.cos(rad(lat)));
+  const[x0,y0]=txy(lat+dla,lon-dlo),[x1,y1]=txy(lat-dla,lon+dlo),list=[];
+  for(let x=x0>>8;x<=x1>>8;x++)for(let y=y0>>8;y<=y1>>8;y++)list.push([x,y]);
+  // nearest tiles first, a few at a time
+  const[cx,cy]=txy(lat,lon);list.sort((a,b)=>Math.hypot(a[0]*256+128-cx,a[1]*256+128-cy)-Math.hypot(b[0]*256+128-cx,b[1]*256+128-cy));
+  let i=0;await Promise.all([0,1,2,3,4,5].map(async()=>{while(i<list.length){const t=list[i++];await tile(t[0],t[1])}}));
+  if(terrBusy!==me)return;
+  const g0=elev(lat,lon);if(isNaN(g0)){terrBusy=null;S.terr='fail';status();return}
+  const h0=g0+2,cl=Math.cos(rad(lat)),rays=new Array(NR);
+  for(let r=0;r<NR;r+=60){
+    for(let k=r;k<Math.min(NR,r+60);k++){
+      const az=rad(k*AST),sa=Math.sin(az),ca=Math.cos(az),out=[];
+      let max=-90,d=40,vis=false,top=null,dip=90;
+      // walk outwards; a ridge is the last visible point before the ground drops out of sight
+      while(d<TR*1000){
+        const h=elev(lat+d*ca/111320,lon+d*sa/(111320*cl));
+        if(!isNaN(h)){const a=angle(h-h0,d);
+          if(a>=max){if(!vis&&top&&(top.a-dip)*Math.PI/180*top.d>25)out.push(top);max=a;top={a,d,h};vis=true;dip=a}
+          else{vis=false;if(a<dip)dip=a}}
+        d+=Math.max(30,d*.006);
+      }
+      if(top)out.push(top);
+      rays[k]=out;
+    }
+    await new Promise(r=>setTimeout(r,0));if(terrBusy!==me)return;
+  }
+  TER={lat,lon,h0,rays,id:Math.random()};terrBusy=null;S.terr='';status();lastDraw='';
+}
+// is this point in sight, and how high above the horizon?
+function sight(p){
+  if(!TER)return null;if(p._t===TER.id)return p._v;
+  const d=dist(TER.lat,TER.lon,p.lat,p.lon),b=bearing(TER.lat,TER.lon,p.lat,p.lon);
+  let h=p.type==='peak'&&p.ele?p.ele:elev(p.lat,p.lon);
+  if(isNaN(h)||h==null){p._t=TER.id;return p._v=null}
+  const a=angle(h+(p.type==='peak'?0:5)-TER.h0,d);let vis=false;
+  for(const o of [0,-1,1,-2,2]){const rr=TER.rays[(Math.round(b/AST)+o+NR)%NR];let blk=-90;for(const q of rr)if(q.d<d-Math.max(300,d*.03)&&q.a>blk)blk=q.a;if(a>=blk-.12){vis=true;break}}
+  p._t=TER.id;return p._v={a,vis};
+}
+const terrC=$('terr'),tg=terrC.getContext('2d');let lastDraw='';
+function mix(a,b,t){return`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')})`}
+function drawTerrain(h){
+  const W=innerWidth,H=innerHeight,dpr=Math.min(2,devicePixelRatio||1);
+  const key=[TER&&TER.id,cfg.lines,Math.round(h*20),Math.round(S.pitch*20),cfg.voff,cfg.fov,W,H,!!$('video').srcObject].join();
+  if(key===lastDraw)return;lastDraw=key;
+  if(terrC.width!==W*dpr||terrC.height!==H*dpr){terrC.width=W*dpr;terrC.height=H*dpr}
+  tg.setTransform(dpr,0,0,dpr,0,0);tg.clearRect(0,0,W,H);
+  if(!TER||!cfg.lines)return;
+  const pxd=W/cfg.fov,yOf=a=>H/2-(a+cfg.voff-S.pitch)*pxd,cam=!!$('video').srcObject,half=cfg.fov/2+1;
+  const i0=Math.floor((h-half)/AST),i1=Math.ceil((h+half)/AST);
+  if(!cam){
+    // no camera: paint the mountains, far ridges pale, near ones dark
+    for(let i=i0;i<=i1;i++){const rr=TER.rays[(i%NR+NR)%NR],x=Math.floor(W/2+(i*AST-h)*pxd),cw=Math.ceil(W/2+((i+1)*AST-h)*pxd)-x+1;
+      for(let k=rr.length-1;k>=0;k--){const q=rr[k],t=Math.sqrt(q.d/(TR*1000));
+        tg.fillStyle=q.h>5200&&q.d>8000?mix([236,241,246],[208,220,232],t):mix([46,72,52],[176,193,210],t);
+        const y=yOf(q.a);tg.fillRect(x,Math.round(y),cw,H-Math.round(y))}}
+  }
+  tg.lineJoin='round';
+  for(let i=i0;i<i1;i++){const A=TER.rays[(i%NR+NR)%NR],B=TER.rays[((i+1)%NR+NR)%NR],x=W/2+(i*AST-h)*pxd,x2=x+AST*pxd;
+    for(let k=0;k<A.length;k++){const q=A[k];let m=null,best=.12*q.d;for(const z of B){const e=Math.abs(z.d-q.d);if(e<best){best=e;m=z}}
+      if(!m)continue;const sky=k===A.length-1;
+      tg.strokeStyle=cam?`rgba(255,255,255,${sky?.95:.45+.4*(1-q.d/(TR*1000))})`:`rgba(20,30,25,${sky?.55:.3})`;
+      tg.lineWidth=sky?2.2:1.2;tg.beginPath();tg.moveTo(x,yOf(q.a));tg.lineTo(x2,yOf(m.a));tg.stroke();}}
 }
 
 /* ---------- places ---------- */
@@ -349,6 +450,7 @@ function status(){
   if(S.manual)a.push(['warn','No compass: drag to turn']);
   if(!$('video').srcObject&&$('start').style.display==='none')a.push(['warn','No camera: names still work']);
   if(S.loading)a.push(['','Loading place names…']);
+  if(S.terr==='load')a.push(['','Loading mountain shapes…']);else if(S.terr==='fail')a.push(['warn','Mountain shapes not available here']);
   if(S.netErr&&!S.loading)a.push(['warn',S.netErr]);
   else if(S.src==='saved')a.push(['','Offline area']);
   $('status').innerHTML=a.map(([c,t])=>`<span class="${c}">${esc(t)}</span>`).join('');
@@ -381,6 +483,7 @@ function loop(){
   if(S.heading==null)return;
   const h=(S.heading+cfg.off+360)%360,W=innerWidth,H=innerHeight;
   if(Math.abs(diff(h,lastTape))>.3){tape(h);lastTape=h}
+  drawTerrain(h);
   const ps=visible(),half=cfg.fov/2+4,pxd=W/cfg.fov;
   const inView=ps.filter(p=>Math.abs(diff(p.b,h))<half).sort((a,b)=>a.d-b.d);
   // pick the target: nearest to the centre line, closer places win ties
@@ -394,18 +497,23 @@ function loop(){
   for(const p of order){
     if(seen.size>=cfg.max)break;
     const x=W/2+diff(p.b,h)*pxd;
+    let anchor=null,hid=false;
+    const v=TER&&cfg.lines?sight(p):null;
+    if(v){anchor=H/2-(v.a+cfg.voff-S.pitch)*pxd;hid=!v.vis;
+      if(p!==shown&&(p.type==='peak'&&hid||anchor<top+30||anchor>H-40))continue}
     let el=els.get(p.id);
     if(!el){el=document.createElement('div');el.className='tag '+p.type;el.innerHTML=`<div class="pill"><b>${esc(p.name)}</b><small></small><div class="stem"></div></div>`;el.onclick=()=>{S.sel=S.sel===p.id?null:p.id;card(true)};$('layer').append(el);els.set(p.id,el);el._w=0}
     el.querySelector('small').textContent=p.type==='peak'&&p.ele?Math.round(p.ele).toLocaleString()+' m · '+km(p.d):km(p.d);
     if(!el._w||frame%60===0)el._w=el.firstChild.offsetWidth||90;
     const w=el._w+6;
-    let y=p.type==='peak'?top+44:base-(Math.min(p.d,cfg.rad*1000)/(cfg.rad*1000))*(base-top)*.7,ok=false;
+    let y=anchor!=null?Math.min(anchor,H-60)-(p.type==='peak'?78:58):p.type==='peak'?top+44:base-(Math.min(p.d,cfg.rad*1000)/(cfg.rad*1000))*(base-top)*.7,ok=false;
     for(let i=0;i<12;i++){const hit=placed.find(q=>Math.abs(q.x-x)<(q.w+w)/2&&Math.abs(q.y-y)<hh);if(!hit){ok=true;break}y=hit.y-hh}
     if(!ok||y<top-20){if(p!==shown)continue;y=Math.max(top-20,y)}
     placed.push({x,y,w});seen.add(p.id);
     el.style.transform=`translate(${x}px,${y}px)`;
     el.style.zIndex=Math.round(y);
-    el.querySelector('.stem').style.height=Math.max(8,base+30-y-hh+6)+'px';
+    el.querySelector('.stem').style.height=Math.max(8,(anchor!=null?anchor-y-30:base+30-y-hh+6))+'px';
+    el.classList.toggle('hid',hid);
     el.classList.toggle('on',p===shown);
     el.hidden=false;
   }
@@ -431,7 +539,7 @@ function card(force){
       html=`<h2>▲ ${esc(p.name)}</h2>
       <div class="meta">Peak · ${km(p.d)} away · ${Math.round(p.b)}° ${dir(p.b)}${S.sel?' · pinned':''}</div>
       <div class="big">${p.ele?Math.round(p.ele).toLocaleString()+' m high':'Height not recorded'}</div>
-      <div class="alt">${[p.en&&'Also called '+esc(p.en),dh!=null&&(dh>0?dh.toLocaleString()+' m above you':(-dh).toLocaleString()+' m below you'),up!=null&&(up>=0?'look up about '+up.toFixed(1)+'°':'about '+(-up).toFixed(1)+'° below eye level')].filter(Boolean).join(' · ')}${p.d>8000?'<br>It may be hidden behind nearer hills or cloud.':''}</div>
+      <div class="alt">${[p.en&&'Also called '+esc(p.en),dh!=null&&(dh>0?dh.toLocaleString()+' m above you':(-dh).toLocaleString()+' m below you'),up!=null&&(up>=0?'look up about '+up.toFixed(1)+'°':'about '+(-up).toFixed(1)+'° below eye level')].filter(Boolean).join(' · ')}${(()=>{const v=sight(p);return v?(v.vis?'<br>In view from here (clouds allowing).':'<br>Hidden behind a nearer ridge from here.'):p.d>8000?'<br>It may be hidden behind nearer hills or cloud.':''})()}</div>
       <div class="row"><a class="btn pri" href="${gmaps(p)}" target="_blank" rel="noopener">Open in Google Maps</a></div>`;
     }else
     html=`<h2>${esc(p.name)}</h2>
@@ -459,7 +567,7 @@ function syncSet(){
   $('rMax').value=cfg.max;$('vMax').textContent=cfg.max;$('rRad').value=cfg.rad;$('vRad').textContent=cfg.rad;
   $('rFov').value=cfg.fov;$('vFov').textContent=cfg.fov;
   $('rOff').value=cfg.off;$('vOff').textContent=(cfg.off>0?'+':'')+cfg.off;
-  $('cPeak').checked=cfg.peaks;$('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
+  $('cLines').checked=cfg.lines;$('cPeak').checked=cfg.peaks;$('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
   $('sLoc').value=cfg.sim;$('sLoc0').value=cfg.sim;
 }
 $('bSet').onclick=()=>{syncSet();openSheet('setSheet')};
@@ -470,6 +578,8 @@ $('rFov').oninput=e=>{cfg.fov=+e.target.value;syncSet();saveCfg();lastTape=-999}
 $('rOff').oninput=e=>{cfg.off=+e.target.value;syncSet();saveCfg()};
 $('cHam').onchange=e=>{cfg.ham=e.target.checked;saveCfg()};
 $('cPeak').onchange=e=>{cfg.peaks=e.target.checked;saveCfg()};
+$('cLines').onchange=e=>{cfg.lines=e.target.checked;saveCfg();lastDraw='';terrain()};
+$('bAlign').onclick=()=>{cfg.voff=0;cfg.off=0;saveCfg();syncSet();lastDraw=''};
 $('cCity').onchange=e=>{cfg.city=e.target.checked;saveCfg()};
 for(const id of ['sLoc','sLoc0']){
   $(id).innerHTML=SPOTS.map(x=>`<option value="${x[0]}">${esc(x[1])}</option>`).join('');
