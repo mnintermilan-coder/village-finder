@@ -25,7 +25,8 @@ html,body{height:100%;background:#000;color:var(--snow);font:16px/1.45 "SF Pro T
 button{font:inherit;color:inherit;border:0;cursor:pointer}
 a{color:inherit}
 #video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:linear-gradient(#0a1430,#3d5f99 46%,#a9bddf 60%,#1a2238)}
-#terr{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#rot{position:fixed;inset:0;transform-origin:50% 50%}
+#terr{position:fixed;pointer-events:none}
 .tag.hid{opacity:.55}
 #pin{position:fixed;left:0;top:0;pointer-events:none;will-change:transform}
 #pin i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;border:3px solid var(--amber);background:rgba(0,0,0,.35);box-shadow:0 0 0 2px rgba(0,0,0,.4)}
@@ -109,9 +110,9 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 </head>
 <body>
 <video id="video" playsinline muted autoplay></video>
-<canvas id="terr" aria-hidden="true"></canvas>
+<div id="rot"><canvas id="terr" aria-hidden="true"></canvas>
 <div id="layer"></div>
-<div id="pin" hidden><b></b><i></i></div>
+<div id="pin" hidden><b></b><i></i></div></div>
 <div id="cross"></div>
 <div id="tape"><div id="tapeIn"></div></div>
 <div id="hd">—</div>
@@ -143,7 +144,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <input type="range" id="rMax" min="3" max="20" step="1">
   <label class="set" for="rFov">Camera view width: <span id="vFov"></span>°</label>
   <input type="range" id="rFov" min="30" max="90" step="1">
-  <p class="note">If tags drift from where the villages really are as you turn, adjust this until they stay in place.</p>
+  <label class="chk"><input type="checkbox" id="cFauto"> Match my camera automatically</label>
+  <p class="note">Leave this on: the app works out how wide your camera sees. Moving the slider switches it off for fine-tuning.</p>
   <label class="set" for="rOff">Compass correction: <span id="vOff"></span>°</label>
   <input type="range" id="rOff" min="-30" max="30" step="1">
   <p class="note">Point at a place you know. If its tag is off to one side, nudge this until it lines up.</p>
@@ -156,7 +158,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Saves place names for 40 km and mountain outlines for 80 km (about 3 MB). Your saved area works with no internet, and the app opens without signal too.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 16</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 17</p>
 </div>
 
 <div id="start">
@@ -197,7 +199,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 {
 const $=id=>document.getElementById(id);
 const S={pitch:0,lat:null,lon:null,alt:null,acc:null,heading:null,manual:false,places:[],sel:null,fetchedAt:null,loading:false,error:'',compassOK:false};
-const DEF={rad:15,fov:50,off:0,ham:true,far:true,city:false,peaks:true,lines:true,voff:0,sim:'',max:7};
+const DEF={fauto:true,rad:15,fov:50,off:0,ham:true,far:true,city:false,peaks:true,lines:true,voff:0,sim:'',max:7};
 const PEAKR=80;// km: big peaks are seen from far away
 const SPOTS=[
  ['','Use my real GPS location'],
@@ -271,7 +273,11 @@ function startCompass(){
   let gotAbs=false;
   window.addEventListener('deviceorientationabsolute',e=>{if(e.alpha==null)return;gotAbs=true;pushHeading(fromEuler(e.alpha,e.beta,e.gamma))},true);
   window.addEventListener('deviceorientation',e=>{
-    if(e.beta!=null&&Math.abs((screen.orientation&&screen.orientation.angle)||window.orientation||0)!==90){S.hasPitch=true;S.pitch+=((e.beta-90)-S.pitch)*.15}
+    if(e.beta!=null&&Math.abs((screen.orientation&&screen.orientation.angle)||window.orientation||0)!==90){S.hasPitch=true;
+      // which way is "up" on the screen: gives the up/down tilt and the sideways tilt
+      const b=rad(e.beta),g=rad(e.gamma||0),cb=Math.cos(b);
+      const pit=deg(Math.asin(Math.max(-1,Math.min(1,-cb*Math.cos(g))))),rol=deg(Math.atan2(-cb*Math.sin(g),Math.sin(b)));
+      S.pitch+=(pit-S.pitch)*.15;S.roll=(S.roll||0)+(rol-(S.roll||0))*.15}
     if(e.webkitCompassHeading!=null){let h=e.webkitCompassHeading;const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;pushHeading((h+so+360)%360);return}
     if(!gotAbs&&e.absolute&&e.alpha!=null)pushHeading(fromEuler(e.alpha,e.beta,e.gamma));
   },true);
@@ -292,6 +298,7 @@ window.addEventListener('pointerup',e=>{
 // tap any mountain: find the ground your line of sight hits there, and its height
 function tapSpot(cx,cy){
   if(!TER||S.heading==null){return}
+  {const t=-rad(curRoll()),dx=cx-innerWidth/2,dy=cy-innerHeight/2;cx=innerWidth/2+dx*Math.cos(t)-dy*Math.sin(t);cy=innerHeight/2+dx*Math.sin(t)+dy*Math.cos(t)}
   const W=innerWidth,H=innerHeight,pxd=W/cfg.fov,h=(S.heading+cfg.off+360)%360;
   const az=(h+(cx-W/2)/pxd+360)%360,ta=(H/2-cy)/pxd-cfg.voff+S.pitch;
   const sa=Math.sin(rad(az)),ca=Math.cos(rad(az)),cl=Math.cos(rad(TER.lat));
@@ -410,20 +417,21 @@ function sight(p){
 const terrC=$('terr'),tg=terrC.getContext('2d');let lastDraw='';
 function mix(a,b,t){return`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')})`}
 function drawTerrain(h){
-  const W=innerWidth,H=innerHeight,dpr=Math.min(2,devicePixelRatio||1);
+  const W=innerWidth,H=innerHeight,dpr=Math.min(2,devicePixelRatio||1),P=Math.ceil(.3*Math.max(W,H));
   const key=[TER&&TER.id,cfg.lines,Math.round(h*20),Math.round(S.pitch*20),cfg.voff,cfg.fov,W,H,!!$('video').srcObject].join();
   if(key===lastDraw)return;lastDraw=key;
-  if(terrC.width!==W*dpr||terrC.height!==H*dpr){terrC.width=W*dpr;terrC.height=H*dpr}
-  tg.setTransform(dpr,0,0,dpr,0,0);tg.clearRect(0,0,W,H);
+  if(terrC.width!==(W+2*P)*dpr||terrC.height!==(H+2*P)*dpr){terrC.width=(W+2*P)*dpr;terrC.height=(H+2*P)*dpr;
+    Object.assign(terrC.style,{left:-P+'px',top:-P+'px',width:W+2*P+'px',height:H+2*P+'px'})}
+  tg.setTransform(dpr,0,0,dpr,P*dpr,P*dpr);tg.clearRect(-P,-P,W+2*P,H+2*P);
   if(!TER||!cfg.lines)return;
-  const pxd=W/cfg.fov,yOf=a=>H/2-(a+cfg.voff-S.pitch)*pxd,cam=!!$('video').srcObject,half=cfg.fov/2+1;
+  const pxd=W/cfg.fov,yOf=a=>H/2-(a+cfg.voff-S.pitch)*pxd,cam=!!$('video').srcObject,half=(W/2+P)/pxd+1;
   const i0=Math.floor((h-half)/AST),i1=Math.ceil((h+half)/AST);
   if(!cam){
     // no camera: paint the mountains, far ridges pale, near ones dark
     for(let i=i0;i<=i1;i++){const rr=TER.rays[(i%NR+NR)%NR],x=Math.floor(W/2+(i*AST-h)*pxd),cw=Math.ceil(W/2+((i+1)*AST-h)*pxd)-x+1;
       for(let k=rr.length-1;k>=0;k--){const q=rr[k],t=Math.sqrt(q.d/(TR*1000));
         tg.fillStyle=q.h>5200&&q.d>8000?mix([238,243,252],[206,218,238],t):mix([18,26,48],[150,170,208],t);
-        const y=yOf(q.a);tg.fillRect(x,Math.round(y),cw,H-Math.round(y))}}
+        const y=yOf(q.a);tg.fillRect(x,Math.round(y),cw,H+P-Math.round(y))}}
   }
   tg.lineJoin='round';
   for(let i=i0;i<i1;i++){const A=TER.rays[(i%NR+NR)%NR],B=TER.rays[((i+1)%NR+NR)%NR],x=W/2+(i*AST-h)*pxd,x2=x+AST*pxd;
@@ -548,9 +556,19 @@ function tape(h){
   $('tapeIn').innerHTML=out;
   $('hd').textContent=Math.round(h)+'° '+dir(h);
 }
-let lastTape=-1,frame=0;
+// how wide the camera sees on this screen: the phone's main camera covers about 67° across the long side of a 4:3 picture
+// (about 64° for 16:9); the video is cropped to fill the screen, so only part of that shows
+function autoFov(force){const v=$('video');if(cfg.fauto===false||!v.srcObject||!v.videoWidth)return;
+  const W=innerWidth,H=innerHeight,vw=v.videoWidth,vh=v.videoHeight,lo=Math.max(vw,vh),sh=Math.min(vw,vh);
+  const f=(lo/2)/Math.tan(rad((sh/lo>.7?67:64)/2)),sc=Math.max(W/vw,H/vh);
+  const fv=Math.round(2*deg(Math.atan(W/sc/2/f))*10)/10;
+  if(force||Math.abs(fv-cfg.fov)>.05){cfg.fov=fv;lastTape=-999;lastDraw='';syncSet()}}
+const curRoll=()=>($('video').srcObject&&S.hasPitch&&Math.abs(S.roll||0)<45)?(S.roll||0):0;
+let lastTape=-1,frame=0,lastRoll=null;
 function loop(){
   requestAnimationFrame(loop);
+  if(frame%30===0)autoFov();
+  {const ro=Math.round(curRoll()*10)/10;if(ro!==lastRoll){lastRoll=ro;$('rot').style.transform=ro?`rotate(${ro}deg)`:''}}
   if(S.heading==null)return;
   const h=(S.heading+cfg.off+360)%360,W=innerWidth,H=innerHeight;
   if(Math.abs(diff(h,lastTape))>.3){tape(h);lastTape=h}
@@ -795,7 +813,7 @@ $('bList').onclick=()=>{
 };
 function syncSet(){
   $('rMax').value=cfg.max;$('vMax').textContent=cfg.max;$('rRad').value=cfg.rad;$('vRad').textContent=cfg.rad;
-  $('rFov').value=cfg.fov;$('vFov').textContent=cfg.fov;
+  $('rFov').value=cfg.fov;$('vFov').textContent=Math.round(cfg.fov);$('cFauto').checked=cfg.fauto!==false;
   $('rOff').value=cfg.off;$('vOff').textContent=(cfg.off>0?'+':'')+cfg.off;
   $('cLines').checked=cfg.lines;$('cPeak').checked=cfg.peaks;$('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
   $('sLoc').value=cfg.sim;$('sLoc0').value=cfg.sim;
@@ -804,7 +822,8 @@ $('bSet').onclick=()=>{syncSet();openSheet('setSheet')};
 $('rRad').oninput=e=>{cfg.rad=+e.target.value;syncSet();saveCfg()};
 $('rMax').oninput=e=>{cfg.max=+e.target.value;syncSet();saveCfg()};
 $('rRad').onchange=()=>usePlaces();
-$('rFov').oninput=e=>{cfg.fov=+e.target.value;syncSet();saveCfg();lastTape=-999};
+$('cFauto').onchange=e=>{cfg.fauto=e.target.checked;autoFov(true);syncSet();saveCfg();lastTape=-999};
+$('rFov').oninput=e=>{cfg.fauto=false;cfg.fov=+e.target.value;syncSet();saveCfg();lastTape=-999};
 $('rOff').oninput=e=>{cfg.off=+e.target.value;syncSet();saveCfg()};
 $('cHam').onchange=e=>{cfg.ham=e.target.checked;saveCfg()};
 $('cPeak').onchange=e=>{cfg.peaks=e.target.checked;saveCfg()};
