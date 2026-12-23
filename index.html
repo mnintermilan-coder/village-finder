@@ -81,6 +81,8 @@ a{color:inherit}
 .btn.pri{background:linear-gradient(135deg,#3d7bff,#1d4fd8);color:#fff;box-shadow:0 6px 18px rgba(29,79,216,.45)}
 .btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #tools{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 92px);display:flex;flex-direction:column;gap:8px}
+#fitMsg{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 24px);z-index:30;background:rgba(7,10,18,.92);border:1px solid var(--line);border-radius:16px;padding:12px 14px;font-size:15px;line-height:1.35}
+#fitMsg .row{display:flex;gap:8px;margin-top:10px}#fitMsg button{flex:1;padding:10px;border-radius:12px;border:1px solid var(--line);background:#16203a;color:#fff;font-weight:700}
 #tools button{width:48px;height:48px;border-radius:16px;background:var(--mist);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:12px;font-weight:700;border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .sheet{position:fixed;inset:0;background:rgba(5,7,14,.97);overflow:auto;padding:calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 24px);display:none}
 .sheet.open{display:block}
@@ -122,7 +124,9 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <button id="bShot" aria-label="Take a photo with the names on it" style="font-size:20px">📷</button>
   <button id="bList" aria-label="List of nearby places">List</button>
   <button id="bSet" aria-label="Settings">Set</button>
+  <button id="bFit" aria-label="Line up the outlines with the mountains" hidden>Fit</button>
 </div>
+<div id="fitMsg" hidden></div>
 <div id="card" hidden></div>
 
 <button id="hereBar" hidden></button>
@@ -158,7 +162,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Saves place names for 40 km and mountain outlines for 80 km (about 3 MB). Your saved area works with no internet, and the app opens without signal too.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 17</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 18</p>
 </div>
 
 <div id="start">
@@ -441,6 +445,54 @@ function drawTerrain(h){
       tg.lineWidth=sky?2.2:1.2;tg.beginPath();tg.moveTo(x,yOf(q.a));tg.lineTo(x2,yOf(m.a));tg.stroke();}}
 }
 
+/* ---------- Fit: line the outlines up with the real skyline in the camera picture ---------- */
+function seenSkyline(){
+  // shrink the visible camera picture and find, per column, where the bright sky ends and the darker land starts
+  const v=$('video'),W=innerWidth,H=innerHeight;if(!v.srcObject||!v.videoWidth)return null;
+  const cw=96,ch=Math.round(cw*H/W),k=cw/W,c=document.createElement('canvas');c.width=cw;c.height=ch;const x=c.getContext('2d',{willReadFrequently:true});
+  const sc=Math.max(W/v.videoWidth,H/v.videoHeight),sw=W/sc,sh=H/sc;
+  x.drawImage(v,(v.videoWidth-sw)/2,(v.videoHeight-sh)/2,sw,sh,0,0,cw,ch);
+  const d=x.getImageData(0,0,cw,ch).data,L=(i,j)=>{const p=(j*cw+i)*4;return .3*d[p]+.59*d[p+1]+.11*d[p+2]},B=(i,j)=>{const p=(j*cw+i)*4;return d[p+2]-d[p]};
+  // the top of the picture must look like sky: bright and not reddish
+  let tl=0,tb=0,n=0;for(let j=1;j<ch*.08;j++)for(let i=0;i<cw;i++){tl+=L(i,j);tb+=B(i,j);n++}
+  tl/=n;tb/=n;if(tl<110||tb<-10)return{bad:'sky'};
+  const out=[];
+  for(let i=0;i<cw;i++){let sky=L(i,1),y=null,run=0;
+    for(let j=2;j<ch*.85;j++){const l=L(i,j);
+      if(l<sky*.86){if(++run>=3){y=j-2;break}}else{run=0;if(l<=sky*1.15)sky+=(l-sky)*.25}}   // brighter = cloud, ignored
+    out.push(y==null?null:y/k)}
+  return{ys:out,step:W/cw}}
+function predictSkyline(dX,dY,h,pxd,W,H,ro){
+  // where the drawn skyline lands on screen for a trial shift, after the sideways turn
+  const cols=new Map(),c=Math.cos(rad(ro)),sn=Math.sin(rad(ro)),half=(W*.75)/pxd;
+  for(let i=Math.floor((h-dX-half)/AST);i<=Math.ceil((h-dX+half)/AST);i++){const rr=TER.rays[(i%NR+NR)%NR];if(!rr.length)continue;
+    const top=rr[rr.length-1],xl=W/2+(i*AST-h+dX)*pxd-W/2,yl=-(top.a+cfg.voff+dY-S.pitch)*pxd;
+    const xs=W/2+xl*c-yl*sn,ys=H/2+xl*sn+yl*c,col=Math.round(xs);if(xs<0||xs>W)continue;
+    if(!cols.has(col)||ys<cols.get(col))cols.set(col,ys)}
+  return cols}
+function fitNow(){
+  const W=innerWidth,H=innerHeight,pxd=W/cfg.fov,h=(S.heading+cfg.off+360)%360,ro=curRoll();
+  if(!TER)return say('Mountain shapes are still loading — try again in a moment.');
+  const seen=seenSkyline();
+  if(!seen)return say('Fit needs the camera. Allow camera access and try again.');
+  if(seen.bad)return say('Point the phone at the mountains with some clear sky above them, then tap Fit again.');
+  const obs=[];seen.ys.forEach((y,i)=>{if(y!=null)obs.push([Math.round((i+.5)*seen.step),y])});
+  if(obs.length<20)return say('Could not see where the mountains meet the sky. Point at a clearer view, or drag the screen to line the white line up by hand.');
+  const tol=1.2*pxd;let best=null;
+  for(let dX=-12;dX<=12;dX+=.5)for(let dY=-8;dY<=8;dY+=.25){
+    const pc=predictSkyline(dX,dY,h,pxd,W,H,ro);let inl=0,err=0,m=0;
+    for(const [x,y] of obs){let p=null;for(let e=0;e<=3&&p==null;e++)p=pc.get(x+e)??pc.get(x-e)??null;if(p==null)continue;m++;const dd=Math.abs(p-y);if(dd<tol){inl++;err+=dd}}
+    if(m<obs.length*.5)continue;
+    const sc=inl-(Math.abs(dX)+Math.abs(dY))*.15-err/tol*.1;
+    if(!best||sc>best.sc)best={sc,dX,dY,inl,m}}
+  if(!best||best.inl<Math.max(15,best.m*.45))return say('Could not match the outline to this view (clouds or buildings in the way?). Drag the screen to line the white line up with the mountain tops by hand.');
+  const was=[cfg.off,cfg.voff];cfg.off=Math.round((cfg.off-best.dX)*10)/10;cfg.voff=Math.round((cfg.voff+best.dY)*10)/10;saveCfg();syncSet();lastDraw='';
+  const mv=[];if(Math.abs(best.dY)>=.25)mv.push(`${Math.abs(best.dY)}° ${best.dY>0?'up':'down'}`);if(Math.abs(best.dX)>=.5)mv.push(`${Math.abs(best.dX)}° ${best.dX>0?'right':'left'}`);
+  say(mv.length?`Lined up: moved the outlines ${mv.join(' and ')}. Still a little off? Drag the screen to fine-tune.`:'Already lined up. Still a little off? Drag the screen to fine-tune.',()=>{cfg.off=was[0];cfg.voff=was[1];saveCfg();syncSet();lastDraw=''})}
+function say(t,undo){const m=$('fitMsg');m.innerHTML=`<div>${esc(t)}</div><div class="row">${undo?'<button id="fitUndo">Undo</button>':''}<button id="fitOk">OK</button></div>`;m.hidden=false;
+  $('fitOk').onclick=()=>m.hidden=true;if(undo)$('fitUndo').onclick=()=>{undo();m.hidden=true};clearTimeout(say.t);say.t=setTimeout(()=>m.hidden=true,12000)}
+$('bFit').onclick=()=>{try{fitNow()}catch(e){say('Fit did not work here. Drag the screen to line the outlines up by hand.')}};
+
 /* ---------- places ---------- */
 const EP=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 let epStart=0,retryT=null,retryN=0,job=null;
@@ -567,7 +619,7 @@ const curRoll=()=>($('video').srcObject&&S.hasPitch&&Math.abs(S.roll||0)<45)?(S.
 let lastTape=-1,frame=0,lastRoll=null;
 function loop(){
   requestAnimationFrame(loop);
-  if(frame%30===0)autoFov();
+  if(frame%30===0){autoFov();$('bFit').hidden=!(TER&&cfg.lines&&$('video').srcObject)}
   {const ro=Math.round(curRoll()*10)/10;if(ro!==lastRoll){lastRoll=ro;$('rot').style.transform=ro?`rotate(${ro}deg)`:''}}
   if(S.heading==null)return;
   const h=(S.heading+cfg.off+360)%360,W=innerWidth,H=innerHeight;
