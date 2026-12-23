@@ -123,6 +123,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <button id="bHere" aria-label="About this place" style="font-size:20px">📍</button>
   <button id="bShot" aria-label="Take a photo with the names on it" style="font-size:20px">📷</button>
   <button id="bList" aria-label="List of nearby places">List</button>
+  <button id="bLay" aria-label="Choose what to show: everything, only peaks, or only villages">All</button>
   <button id="bSet" aria-label="Settings">Set</button>
   <button id="bFit" aria-label="Line up the outlines with the mountains" hidden>Fit</button>
 </div>
@@ -157,12 +158,13 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <p class="note">Outlines and summits are worked out from free elevation data (about 3 MB the first time in a new area). If they sit a little off the real mountains, drag the screen to line them up. Tap any mountain to see its height.</p>
   <div class="row"><button class="btn" id="bAlign">Reset line-up</button></div>
   <label class="chk"><input type="checkbox" id="cPeak"> Show mountain peaks and their height (up to 80 km away)</label>
+  <label class="chk"><input type="checkbox" id="cVill"> Show villages and towns</label>
   <label class="chk"><input type="checkbox" id="cHam"> Show hamlets (very small places)</label>
   <label class="chk"><input type="checkbox" id="cCity"> Show city areas and neighbourhoods</label>
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Saves place names for 40 km and mountain outlines for 80 km (about 3 MB). Your saved area works with no internet, and the app opens without signal too.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 18</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 19</p>
 </div>
 
 <div id="start">
@@ -203,7 +205,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 {
 const $=id=>document.getElementById(id);
 const S={pitch:0,lat:null,lon:null,alt:null,acc:null,heading:null,manual:false,places:[],sel:null,fetchedAt:null,loading:false,error:'',compassOK:false};
-const DEF={fauto:true,rad:15,fov:50,off:0,ham:true,far:true,city:false,peaks:true,lines:true,voff:0,sim:'',max:7};
+const DEF={vill:true,fauto:true,rad:15,fov:50,off:0,ham:true,far:true,city:false,peaks:true,lines:true,voff:0,sim:'',max:7};
 const PEAKR=80;// km: big peaks are seen from far away
 const SPOTS=[
  ['','Use my real GPS location'],
@@ -445,6 +447,11 @@ function drawTerrain(h){
       tg.lineWidth=sky?2.2:1.2;tg.beginPath();tg.moveTo(x,yOf(q.a));tg.lineTo(x2,yOf(m.a));tg.stroke();}}
 }
 
+function showLayer(){const v=cfg.vill!==false,p=cfg.peaks;$('bLay').innerHTML=v&&p?'All':p?'⛰<br>only':'🏘<br>only';$('bLay').style.lineHeight=v&&p?'':'1.1'}
+showLayer();
+$('bLay').onclick=()=>{const v=cfg.vill!==false,p=cfg.peaks;
+  if(v&&p){cfg.vill=false;cfg.peaks=true}else if(p){cfg.vill=true;cfg.peaks=false}else{cfg.vill=true;cfg.peaks=true}
+  saveCfg();syncSet();say(cfg.vill&&cfg.peaks?'Showing villages and peaks.':cfg.peaks?'Showing peaks only. Tap again for villages only.':'Showing villages only. Tap again to show everything.')};
 /* ---------- Fit: line the outlines up with the real skyline in the camera picture ---------- */
 function seenSkyline(){
   // shrink the visible camera picture and find, per column, where the bright sky ends and the darker land starts
@@ -591,7 +598,7 @@ function status(){
 const els=new Map();
 function visible(){
   if(S.lat==null)return[];
-  return S.places.filter(p=>(cfg.ham||p.type!=='hamlet')&&(cfg.city||!CITYT[p.type])&&(cfg.peaks||p.type!=='peak')).map(p=>{
+  return S.places.filter(p=>(cfg.ham||p.type!=='hamlet')&&(cfg.city||!CITYT[p.type])&&(cfg.peaks||p.type!=='peak')&&(cfg.vill!==false||p.type==='peak')).map(p=>{
     const d=dist(S.lat,S.lon,p.lat,p.lon);
     return Object.assign(p,{d,b:bearing(S.lat,S.lon,p.lat,p.lon)});
   }).filter(p=>p.d<=(p.type==='peak'?PEAKR:cfg.rad)*1000&&p.d>60);
@@ -867,7 +874,7 @@ function syncSet(){
   $('rMax').value=cfg.max;$('vMax').textContent=cfg.max;$('rRad').value=cfg.rad;$('vRad').textContent=cfg.rad;
   $('rFov').value=cfg.fov;$('vFov').textContent=Math.round(cfg.fov);$('cFauto').checked=cfg.fauto!==false;
   $('rOff').value=cfg.off;$('vOff').textContent=(cfg.off>0?'+':'')+cfg.off;
-  $('cLines').checked=cfg.lines;$('cPeak').checked=cfg.peaks;$('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
+  $('cLines').checked=cfg.lines;$('cPeak').checked=cfg.peaks;$('cVill').checked=cfg.vill!==false;showLayer();$('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
   $('sLoc').value=cfg.sim;$('sLoc0').value=cfg.sim;
 }
 $('bSet').onclick=()=>{syncSet();openSheet('setSheet')};
@@ -877,8 +884,9 @@ $('rRad').onchange=()=>usePlaces();
 $('cFauto').onchange=e=>{cfg.fauto=e.target.checked;autoFov(true);syncSet();saveCfg();lastTape=-999};
 $('rFov').oninput=e=>{cfg.fauto=false;cfg.fov=+e.target.value;syncSet();saveCfg();lastTape=-999};
 $('rOff').oninput=e=>{cfg.off=+e.target.value;syncSet();saveCfg()};
+$('cVill').onchange=e=>{cfg.vill=e.target.checked;if(!cfg.vill&&!cfg.peaks)cfg.peaks=true;saveCfg();syncSet()};
 $('cHam').onchange=e=>{cfg.ham=e.target.checked;saveCfg()};
-$('cPeak').onchange=e=>{cfg.peaks=e.target.checked;saveCfg()};
+$('cPeak').onchange=e=>{cfg.peaks=e.target.checked;if(!cfg.vill&&!cfg.peaks)cfg.vill=true;saveCfg();syncSet()};
 $('cLines').onchange=e=>{cfg.lines=e.target.checked;saveCfg();lastDraw='';terrain()};
 $('bAlign').onclick=()=>{cfg.voff=0;cfg.off=0;saveCfg();syncSet();lastDraw=''};
 $('cCity').onchange=e=>{cfg.city=e.target.checked;saveCfg()};
