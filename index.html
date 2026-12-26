@@ -61,9 +61,9 @@ a{color:inherit}
 #card .wiki a{color:#8fb4ff;font-weight:600}
 #card .big{font-size:28px;font-weight:800;margin:6px 0 2px;letter-spacing:-.4px;color:#8fb4ff}
 .tag.dot .pill{display:none}
-.tag.dot::before{content:"";position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid rgba(9,13,26,.75);box-shadow:0 0 0 2px rgba(255,255,255,.25)}
-.tag.dot.peak::before{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%);background:#cfe2ff;border:0;left:-8px;top:-9px;width:16px;height:15px}
-.tag.dot.hid::before{opacity:.6}
+.tag.dot::before{content:"";position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;background:#34d27b;border:1.5px solid rgba(5,10,20,.85);box-sizing:border-box}
+.tag.dot.peak::before{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%);background:#9cc4ff;border:0;left:-6px;top:-7px;width:12px;height:11px}
+.tag.dot.hid::before{background:#ff9d3a}
 .tag.dot::after{content:"";position:absolute;left:-20px;top:-20px;width:40px;height:40px}
 #card.min{left:50%;right:auto;transform:translateX(-50%);padding:9px 16px;border-radius:999px;max-width:calc(100% - 20px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;font-weight:600}
 #card.min small{opacity:.7;font-weight:500}
@@ -168,12 +168,14 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <div class="row"><button class="btn" id="bAlign">Reset line-up</button></div>
   <label class="chk"><input type="checkbox" id="cPeak"> Show mountain peaks and their height (up to 80 km away)</label>
   <label class="chk"><input type="checkbox" id="cVill"> Show villages and towns</label>
+  <label class="chk"><input type="checkbox" id="cBehind"> Hide villages behind mountains</label>
+  <p class="note">Shows only villages you can actually see from where you stand (needs mountain outlines on). Off: hidden ones show as orange dots.</p>
   <label class="chk"><input type="checkbox" id="cHam"> Show hamlets (very small places)</label>
   <label class="chk"><input type="checkbox" id="cCity"> Show city areas and neighbourhoods</label>
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Saves place names for 40 km and mountain outlines for 80 km (about 3 MB). Your saved area works with no internet, and the app opens without signal too.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 20</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 21</p>
 </div>
 
 <div id="start">
@@ -214,7 +216,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 {
 const $=id=>document.getElementById(id);
 const S={pitch:0,lat:null,lon:null,alt:null,acc:null,heading:null,manual:false,places:[],sel:null,fetchedAt:null,loading:false,error:'',compassOK:false};
-const DEF={names:'tap',cardMin:false,vill:true,fauto:true,rad:15,fov:50,off:0,ham:true,far:true,city:false,peaks:true,lines:true,voff:0,sim:'',max:7};
+const DEF={behind:false,names:'tap',cardMin:false,vill:true,fauto:true,rad:15,fov:50,off:0,ham:true,far:true,city:false,peaks:true,lines:true,voff:0,sim:'',max:7};
 const PEAKR=80;// km: big peaks are seen from far away
 const SPOTS=[
  ['','Use my real GPS location'],
@@ -610,8 +612,11 @@ function visible(){
   return S.places.filter(p=>(cfg.ham||p.type!=='hamlet')&&(cfg.city||!CITYT[p.type])&&(cfg.peaks||p.type!=='peak')&&(cfg.vill!==false||p.type==='peak')).map(p=>{
     const d=dist(S.lat,S.lon,p.lat,p.lon);
     return Object.assign(p,{d,b:bearing(S.lat,S.lon,p.lat,p.lon)});
-  }).filter(p=>p.d<=(p.type==='peak'?PEAKR:cfg.rad)*1000&&p.d>60);
+  }).filter(p=>p.d<=(p.type==='peak'?PEAKR:cfg.rad)*1000&&p.d>60&&!(cfg.behind&&p.type!=='peak'&&hiddenNow(p)));
 }
+// is this village behind a hill from here? (worked out once per place and spot)
+function hiddenNow(p){if(!TER||!cfg.lines)return false;const k=TER.id+','+S.lat.toFixed(4)+','+S.lon.toFixed(4);
+  if(p._hk!==k){const v=sight(p);p._hk=k;p._hid=!!(v&&!v.vis)}return p._hid}
 function tape(h){
   const W=innerWidth,pxd=W/cfg.fov;let out='';
   const from=Math.floor((h-cfg.fov)/5)*5,to=h+cfg.fov;
@@ -719,6 +724,7 @@ function card(force){
     }else
     html=`<h2>${esc(p.name)}</h2>
     <div class="meta">${TYPE[p.type]||'Place'} · ${km(p.d)} away · ${Math.round(p.b)}° ${dir(p.b)}${S.sel?' · pinned':''}</div>
+    ${(()=>{const v=TER&&cfg.lines?sight(p):null;return v?`<div class="alt"><span style="color:${v.vis?'#34d27b':'#ff9d3a'}">●</span> ${v.vis?'In view from here':'Behind a hill or ridge from here'}</div>`:''})()}
     ${p.en||p.ele||p.pop?`<div class="alt">${[p.en&&'Also called '+esc(p.en),p.ele&&'Altitude '+Math.round(p.ele)+' m'+(dh!=null?' ('+(dh>0?dh+' m above you':-dh+' m below you')+')':''),p.pop&&'Population '+p.pop.toLocaleString()].filter(Boolean).join(' · ')}</div>`:''}
     ${wikiHTML(p)}
     <div class="row"><a class="btn pri" href="${gmaps(p)}" target="_blank" rel="noopener">Open in Google Maps</a><a class="btn" href="${gdir(p)}" target="_blank" rel="noopener">Directions</a></div>`;
@@ -895,7 +901,7 @@ function syncSet(){
   $('rMax').value=cfg.max;$('vMax').textContent=cfg.max;$('rRad').value=cfg.rad;$('vRad').textContent=cfg.rad;
   $('rFov').value=cfg.fov;$('vFov').textContent=Math.round(cfg.fov);$('cFauto').checked=cfg.fauto!==false;
   $('rOff').value=cfg.off;$('vOff').textContent=(cfg.off>0?'+':'')+cfg.off;
-  $('cLines').checked=cfg.lines;$('cPeak').checked=cfg.peaks;$('cAll').checked=cfg.names==='all';$('cVill').checked=cfg.vill!==false;showLayer();$('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
+  $('cLines').checked=cfg.lines;$('cPeak').checked=cfg.peaks;$('cBehind').checked=!!cfg.behind;$('cAll').checked=cfg.names==='all';$('cVill').checked=cfg.vill!==false;showLayer();$('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
   $('sLoc').value=cfg.sim;$('sLoc0').value=cfg.sim;
 }
 $('bSet').onclick=()=>{syncSet();openSheet('setSheet')};
@@ -906,6 +912,7 @@ $('cFauto').onchange=e=>{cfg.fauto=e.target.checked;autoFov(true);syncSet();save
 $('rFov').oninput=e=>{cfg.fauto=false;cfg.fov=+e.target.value;syncSet();saveCfg();lastTape=-999};
 $('rOff').oninput=e=>{cfg.off=+e.target.value;syncSet();saveCfg()};
 $('cVill').onchange=e=>{cfg.vill=e.target.checked;if(!cfg.vill&&!cfg.peaks)cfg.peaks=true;saveCfg();syncSet()};
+$('cBehind').onchange=e=>{cfg.behind=e.target.checked;saveCfg()};
 $('cHam').onchange=e=>{cfg.ham=e.target.checked;saveCfg()};
 $('cPeak').onchange=e=>{cfg.peaks=e.target.checked;if(!cfg.vill&&!cfg.peaks)cfg.vill=true;saveCfg();syncSet()};
 $('cAll').onchange=e=>{cfg.names=e.target.checked?'all':'tap';saveCfg()};
