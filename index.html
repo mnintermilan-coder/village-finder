@@ -60,6 +60,13 @@ a{color:inherit}
 #card .wiki img{width:72px;height:72px;object-fit:cover;border-radius:10px;flex:none}
 #card .wiki a{color:#8fb4ff;font-weight:600}
 #card .big{font-size:28px;font-weight:800;margin:6px 0 2px;letter-spacing:-.4px;color:#8fb4ff}
+.tag.dot .pill{display:none}
+.tag.dot::before{content:"";position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid rgba(9,13,26,.75);box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+.tag.dot.peak::before{border-radius:0;clip-path:polygon(50% 0,100% 100%,0 100%);background:#cfe2ff;border:0;left:-8px;top:-9px;width:16px;height:15px}
+.tag.dot.hid::before{opacity:.6}
+.tag.dot::after{content:"";position:absolute;left:-20px;top:-20px;width:40px;height:40px}
+#card.min{left:50%;right:auto;transform:translateX(-50%);padding:9px 16px;border-radius:999px;max-width:calc(100% - 20px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;font-weight:600}
+#card.min small{opacity:.7;font-weight:500}
 .tag.on .pill{background:var(--amber);color:#ffffff;border-color:#fff}
 .tag.on .stem{background:var(--amber)}
 #tape{position:fixed;top:0;left:0;right:0;height:calc(52px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);background:linear-gradient(rgba(0,0,0,.65),rgba(0,0,0,0));overflow:hidden;pointer-events:none}
@@ -154,6 +161,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="set" for="rOff">Compass correction: <span id="vOff"></span>°</label>
   <input type="range" id="rOff" min="-30" max="30" step="1">
   <p class="note">Point at a place you know. If its tag is off to one side, nudge this until it lines up.</p>
+  <label class="chk"><input type="checkbox" id="cAll"> Show all names at once</label>
+  <p class="note">Off: places show as dots, and a name appears only for the place you point at or tap.</p>
   <label class="chk"><input type="checkbox" id="cLines"> Draw mountain outlines</label>
   <p class="note">Outlines and summits are worked out from free elevation data (about 3 MB the first time in a new area). If they sit a little off the real mountains, drag the screen to line them up. Tap any mountain to see its height.</p>
   <div class="row"><button class="btn" id="bAlign">Reset line-up</button></div>
@@ -164,7 +173,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
   <label class="chk"><input type="checkbox" id="cFar"> Hide places behind me in the list</label>
   <div class="row"><button class="btn pri" id="bSave">Save area for offline use</button></div>
   <p class="note" id="saveNote">Do this in the valley while you still have signal. Saves place names for 40 km and mountain outlines for 80 km (about 3 MB). Your saved area works with no internet, and the app opens without signal too.</p>
-  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 19</p>
+  <p class="note" style="margin-top:22px">Place names © OpenStreetMap contributors. Peak information from Wikipedia (CC BY-SA). Elevation: Mapzen terrain tiles on AWS (SRTM, NASA and others). Tap any place to open it in Google Maps.<br>Version 20</p>
 </div>
 
 <div id="start">
@@ -205,7 +214,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
 {
 const $=id=>document.getElementById(id);
 const S={pitch:0,lat:null,lon:null,alt:null,acc:null,heading:null,manual:false,places:[],sel:null,fetchedAt:null,loading:false,error:'',compassOK:false};
-const DEF={vill:true,fauto:true,rad:15,fov:50,off:0,ham:true,far:true,city:false,peaks:true,lines:true,voff:0,sim:'',max:7};
+const DEF={names:'tap',cardMin:false,vill:true,fauto:true,rad:15,fov:50,off:0,ham:true,far:true,city:false,peaks:true,lines:true,voff:0,sim:'',max:7};
 const PEAKR=80;// km: big peaks are seen from far away
 const SPOTS=[
  ['','Use my real GPS location'],
@@ -642,14 +651,22 @@ function loop(){
   const RANK={city:0,town:1,village:2,suburb:2,hamlet:4,neighbourhood:4,quarter:4};
   const order=inView.map(p=>({p,s:(p===shown?-99:0)+Math.abs(diff(p.b,h))*.5+(p.type==='peak'?8+p.d/8000-(p.ele||0)/1000:(RANK[p.type]??3)*5+p.d/1500)})).sort((a,b)=>a.s-b.s).map(o=>o.p);
   const base=H*.64,top=Math.max(H*.2,130),placed=[],seen=new Set(),hh=36;
+  const dots=cfg.names!=='all';let nDots=0;
   for(const p of order){
-    if(seen.size>=cfg.max)break;
+    if(p!==shown&&(dots?nDots>=60:seen.size>=cfg.max))continue;
     const x=W/2+diff(p.b,h)*pxd;
     let anchor=null,hid=false;
     const v=TER&&cfg.lines?sight(p):null;
     if(v){anchor=H/2-(v.a+cfg.voff-S.pitch)*pxd;hid=!v.vis;
       if(p!==shown&&(p.type==='peak'&&hid||anchor<top+30||anchor>H-40))continue}
     let el=els.get(p.id);
+    if(dots&&p!==shown){
+      // just a dot where the place is; tap it for the name
+      if(!el){el=document.createElement('div');el.className='tag '+p.type;el.innerHTML=`<div class="pill"><b>${esc(p.name)}</b><small></small><div class="stem"></div></div>`;el.onclick=()=>{S.pin=null;$('pin').hidden=true;S.sel=S.sel===p.id?null:p.id;card(true)};$('layer').append(el);els.set(p.id,el);el._w=0}
+      const y=anchor!=null?Math.min(anchor,H-40):p.type==='peak'?top+110:base+20-(Math.min(p.d,cfg.rad*1000)/(cfg.rad*1000))*(base-top)*.7;
+      el.classList.add('dot');el.classList.toggle('hid',hid);el.classList.remove('on');
+      el.style.transform=`translate(${x}px,${y}px)`;el.style.zIndex=1;el.hidden=false;seen.add(p.id);nDots++;continue}
+    if(el)el.classList.remove('dot');
     if(!el){el=document.createElement('div');el.className='tag '+p.type;el.innerHTML=`<div class="pill"><b>${esc(p.name)}</b><small></small><div class="stem"></div></div>`;el.onclick=()=>{S.pin=null;$('pin').hidden=true;S.sel=S.sel===p.id?null:p.id;card(true)};$('layer').append(el);els.set(p.id,el);el._w=0}
     el.querySelector('small').textContent=p.type==='peak'&&p.ele?Math.round(p.ele).toLocaleString()+' m · '+km(p.d):km(p.d);
     if(!el._w||frame%60===0)el._w=el.firstChild.offsetWidth||90;
@@ -678,7 +695,7 @@ function card(force){
     <div class="alt">${dh>0?dh.toLocaleString()+' m above you':(-dh).toLocaleString()+' m below you'} · from elevation data, accurate to about ±30 m. Tap another spot, or tap the sky to clear.</div>
     <div class="row"><a class="btn pri" href="${gmaps(q)}" target="_blank" rel="noopener">Open in Google Maps</a><button class="btn" id="pinX">Clear</button></div>`;
     if(html!==lastCard||force){$('card').innerHTML=html;lastCard=html;$('pinX').onclick=()=>{S.pin=null;$('pin').hidden=true;card(true)}}
-    $('card').hidden=false;return}
+    $('card').classList.remove('min');$('card').hidden=false;return}
   const ps=visible(),h=(S.heading+cfg.off+360)%360;
   let p=S.sel&&ps.find(q=>q.id===S.sel);
   if(!p){S.sel=null;p=ps.filter(q=>Math.abs(diff(q.b,h))<6).sort((a,b)=>(Math.abs(diff(a.b,h))+a.d/4000)-(Math.abs(diff(b.b,h))+b.d/4000))[0]}
@@ -706,9 +723,13 @@ function card(force){
     ${wikiHTML(p)}
     <div class="row"><a class="btn pri" href="${gmaps(p)}" target="_blank" rel="noopener">Open in Google Maps</a><a class="btn" href="${gdir(p)}" target="_blank" rel="noopener">Directions</a></div>`;
   }
+  if(cfg.cardMin){const t=p?`${p.type==='peak'?'▲ ':''}${esc(p.name)} <small>· ${km(p.d)}${p.type==='peak'&&p.ele?' · '+Math.round(p.ele).toLocaleString()+' m':''} · tap for details</small>`:'<small>Point at a place · tap for details</small>';
+    html='<div class="mini">'+t+'</div>'}
+  $('card').classList.toggle('min',!!cfg.cardMin);
   if(html!==lastCard||force){$('card').innerHTML=html;lastCard=html}
   $('card').hidden=false;
 }
+$('card').addEventListener('click',e=>{if(e.target.closest('a,button,.wiki'))return;if(S.pin){S.pin=null;$('pin').hidden=true;card(true);return}cfg.cardMin=!cfg.cardMin;saveCfg();card(true)});
 
 /* ---------- photo with the names drawn on ---------- */
 function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
@@ -874,7 +895,7 @@ function syncSet(){
   $('rMax').value=cfg.max;$('vMax').textContent=cfg.max;$('rRad').value=cfg.rad;$('vRad').textContent=cfg.rad;
   $('rFov').value=cfg.fov;$('vFov').textContent=Math.round(cfg.fov);$('cFauto').checked=cfg.fauto!==false;
   $('rOff').value=cfg.off;$('vOff').textContent=(cfg.off>0?'+':'')+cfg.off;
-  $('cLines').checked=cfg.lines;$('cPeak').checked=cfg.peaks;$('cVill').checked=cfg.vill!==false;showLayer();$('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
+  $('cLines').checked=cfg.lines;$('cPeak').checked=cfg.peaks;$('cAll').checked=cfg.names==='all';$('cVill').checked=cfg.vill!==false;showLayer();$('cHam').checked=cfg.ham;$('cFar').checked=cfg.far;$('cCity').checked=cfg.city;
   $('sLoc').value=cfg.sim;$('sLoc0').value=cfg.sim;
 }
 $('bSet').onclick=()=>{syncSet();openSheet('setSheet')};
@@ -887,6 +908,7 @@ $('rOff').oninput=e=>{cfg.off=+e.target.value;syncSet();saveCfg()};
 $('cVill').onchange=e=>{cfg.vill=e.target.checked;if(!cfg.vill&&!cfg.peaks)cfg.peaks=true;saveCfg();syncSet()};
 $('cHam').onchange=e=>{cfg.ham=e.target.checked;saveCfg()};
 $('cPeak').onchange=e=>{cfg.peaks=e.target.checked;if(!cfg.vill&&!cfg.peaks)cfg.vill=true;saveCfg();syncSet()};
+$('cAll').onchange=e=>{cfg.names=e.target.checked?'all':'tap';saveCfg()};
 $('cLines').onchange=e=>{cfg.lines=e.target.checked;saveCfg();lastDraw='';terrain()};
 $('bAlign').onclick=()=>{cfg.voff=0;cfg.off=0;saveCfg();syncSet();lastDraw=''};
 $('cCity').onchange=e=>{cfg.city=e.target.checked;saveCfg()};
