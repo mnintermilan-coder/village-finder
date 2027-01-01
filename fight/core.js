@@ -96,10 +96,11 @@ async function netStart(room,key){
   cl.on('connect',()=>{net.up=true;cl.subscribe(role==='host'?TP()+'/g':[TP()+'/setup',TP()+'/h'],{qos:0});if(role==='host')postSetup();else if(joined)hello();netUI()});
   cl.on('close',()=>{net.up=false;netUI()});cl.on('offline',()=>{net.up=false;netUI()});cl.on('error',()=>{});
   cl.on('message',async(t,p)=>{let m;try{m=await unseal(new TextDecoder().decode(p))}catch(e){return}if(!t.endsWith('/setup'))seen=Date.now();onNet(m)})}
-function netFail(){$('lobS').textContent=$('joinT').textContent='Could not reach the game relay. Check your internet and try again.'}
+function netFail(){toast('');$('lobS').textContent=$('joinT').textContent='Could not reach the game relay. Check your internet and try again.'}
 function netUI(){const ok=Date.now()-seen<9000,o=P[OT()].name||'your partner';
   const t=role==='solo'||role==='none'?'':!net||!net.up?'🟠 Connecting to the internet…':ok?'🟢 Connected with '+o:'🟠 Waiting for '+o+'’s phone…';
   document.querySelectorAll('.netS').forEach(e=>e.textContent=t);
+  if(role==='guest'&&joined&&S&&!ok&&Date.now()-seen>12000)checkPend2();else if(role==='guest'&&ok&&!pend.length)toast('');keepAwake();
   if(role==='host'&&$('lobby').classList.contains('on'))$('lobS').textContent=net&&net.up?'Waiting for your partner to open the link…':'Connecting…'}
 setInterval(netUI,2000);
 function postSetup(){nsend({t:'setup',name:P[0].name,url:P[0].url,at:Date.now()},'setup',{qos:1,retain:true,properties:{messageExpiryInterval:172800}})}
@@ -119,14 +120,22 @@ function onNet(m){
     if(m.t==='setup'){if(Date.now()-m.at>172800e3)return;P[0].name=m.name;faceFromURL(m.url||'',c=>{setFace(0,c||defaultFace(0));hostShown()})}
     else if(m.t==='who')hello();
     else if(m.t==='welcome'){$('joinS').textContent='Connected!'}
-    else if(m.t==='S'){if(!S||m.S.sid!==S.sid||m.S.v>S.v){const was=S&&S.mode;S=m.S;pend=pend.filter(p=>p.id>S.gack);if(was!==S.mode)curKey=null;render()}}
+    else if(m.t==='S'){if(!S||m.S.sid!==S.sid||m.S.v>S.v){const was=S&&S.mode;S=m.S;pend=pend.filter(p=>p.id>S.gack);if(!pend.length)toast('');if(was!==S.mode)curKey=null;render()}}
     else if(m.t==='st')Fight.remote(m);
     else if(m.t==='bye'){alert(P[0].name+' left the game.');}
   }}
 function bcast(){if(role==='host')nsend({t:'S',S})}
 setInterval(()=>{if(role==='host'&&S&&S.mode!=='lobby')bcast();
   if(role==='guest'&&joined){nsend({t:'ping'});pend.forEach(p=>nsend({t:'act',id:p.id,a:p.a}))}},2500);
-function act(a){audio();if(role==='guest'){const id=++actN;pend.push({id,a});nsend({t:'act',id,a});return}apply(ME(),a)}
+function act(a){audio();if(role==='guest'){const id=++actN;pend.push({id,a});nsend({t:'act',id,a});toast('Sending…');clearTimeout(act.t);act.t=setTimeout(checkPend,3500);return}apply(ME(),a)}
+function toast(t){const e=$('toast');if(!t){e.hidden=true;return}e.innerHTML=t;e.hidden=false}
+function checkPend2(){toast(!net||!net.up?'📶 Your internet connection dropped. Reconnecting…':`⏳ ${esc(P[0].name||'Your partner')}’s phone isn’t answering.<br><small>Ask them to open Duo Arena and keep it on screen. The game carries on as soon as it’s back.</small>`)}
+function checkPend(){if(role!=='guest'||!pend.length){toast('');return}
+  toast(!net||!net.up?'📶 Your internet connection dropped. Reconnecting…':`⏳ ${esc(P[0].name||'Your partner')}’s phone isn’t answering.<br><small>Ask them to open Duo Arena and keep it on screen (not locked, not in WhatsApp). Your tap will go through as soon as it’s back.</small>`)}
+// keep the screen awake while playing, and reconnect straight away when the app comes back to the front
+let wake=null;async function keepAwake(){try{if(navigator.wakeLock&&!wake&&document.visibilityState==='visible'&&role!=='none'&&role!=='solo'){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null)}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;keepAwake();
+  if(net&&net.cl){try{if(!net.cl.connected)net.cl.reconnect()}catch(e){}setTimeout(()=>{if(role==='host'){bcast();if(S&&S.mode==='lobby')postSetup()}else if(role==='guest'&&joined){nsend({t:'ping'});pend.forEach(p=>nsend({t:'act',id:p.id,a:p.a}))}},600)}});
 function rt(d){if(role==='guest')nsend({t:'rt',d});else{const M=MODES[S.mode];if(M&&M.rt)M.rt(S.g,ME(),d,S)}}
 function apply(who,a){if(!S)return;
   if(a.t==='go'&&MODES[a.m]){S.mode=a.m;S.g=MODES[a.m].init(S);curKey=null}
@@ -163,7 +172,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&
   const l=e.target.closest('[data-l]');if(l&&S){const M=MODES[S.mode];if(M&&M.local){M.local(l.dataset.l,S.g,S);curKey=null;render()}}});
 $('bMenu').onclick=()=>act({t:'hub'});
 $('bLeave').onclick=()=>{if(role!=='solo'&&!confirm('Leave the game? You can come back with the same link.'))return;
-  if(role==='host')nsend({t:'bye'});if(net&&net.cl)try{net.cl.end(true)}catch(e){}net=null;
+  if(role==='host'){nsend({t:'bye'});try{const h=JSON.parse(localStorage.getItem('fb-host'));h.on=0;localStorage.setItem('fb-host',JSON.stringify(h))}catch(e){}}if(net&&net.cl)try{net.cl.end(true)}catch(e){}net=null;
   if(role==='guest'){history.replaceState(null,'',location.pathname+location.search);localStorage.removeItem('fb-joined')}
   role='none';S=null;show('home');homeResume()};
 
@@ -177,16 +186,16 @@ $('bSolo').onclick=()=>{audio();role='solo';meIdx=0;P[0].name=myName()||'You';se
 $('bInvite').onclick=async()=>{audio();if(!myName()){$('myName').focus();$('myName').placeholder='Type your name first';return}
   if(!window.crypto||!crypto.subtle){alert('Please open the game from its https link.');return}
   const room=rnd(12),key=crypto.getRandomValues(new Uint8Array(16)),kS=urlB64(key);
-  localStorage.setItem('fb-host',JSON.stringify({room,k:kS,at:Date.now()}));openLobby(room,key,kS)};
+  localStorage.setItem('fb-host',JSON.stringify({room,k:kS,at:Date.now(),on:1}));openLobby(room,key,kS)};
 function openLobby(room,key,kS){role='host';meIdx=0;P[0].name=myName()||'Player';setFace(0,myFace||defaultFace(0));P[1]={name:'',c:null,url:'',skin:'#c98d66',hair:'#1c140e'};
   S=newRoom();$('lMe').src=P[0].url;
   const L=location.origin+location.pathname+(location.search||'')+'#r='+room+'&k='+kS,msg=`${P[0].name} invited you to Duo Arena: fight, date night, cook-off and more, with our own faces! 💑 Open this: ${L}`;
   $('bWa').onclick=()=>location.href='https://wa.me/?text='+encodeURIComponent(msg);
   $('bShareL').onclick=()=>{if(navigator.share)navigator.share({text:msg}).catch(()=>{});else{navigator.clipboard&&navigator.clipboard.writeText(L);alert('Link copied')}};
   show('lobby');$('lobS').textContent='Connecting…';netStart(room,key)}
-$('bLobX').onclick=()=>{if(net&&net.cl)try{net.cl.end(true)}catch(e){}net=null;role='none';S=null;show('home');homeResume()};
+$('bLobX').onclick=()=>{try{const h=JSON.parse(localStorage.getItem('fb-host'));h.on=0;localStorage.setItem('fb-host',JSON.stringify(h))}catch(e){}if(net&&net.cl)try{net.cl.end(true)}catch(e){}net=null;role='none';S=null;show('home');homeResume()};
 function homeResume(){let h=null;try{h=JSON.parse(localStorage.getItem('fb-host')||'null')}catch(e){}
-  const b=$('bResume');if(h&&Date.now()-h.at<172800e3){b.hidden=false;b.textContent='↩ Back to my last invite';b.onclick=()=>{audio();if(!myName()){$('myName').focus();return}openLobby(h.room,unUrl(h.k),h.k)}}else b.hidden=true}
+  const b=$('bResume');if(h&&Date.now()-h.at<172800e3){b.hidden=false;b.textContent='↩ Back to my last invite';b.onclick=()=>{audio();if(!myName()){$('myName').focus();return}h.on=1;localStorage.setItem('fb-host',JSON.stringify(h));openLobby(h.room,unUrl(h.k),h.k)}}else b.hidden=true}
 
 /* ---------- start: open an invite ---------- */
 function hostShown(){$('jHost').src=P[0].url;$('jHostN').textContent=P[0].name;$('joinT').textContent='Add your face and name, then tap Join.';$('joinForm').hidden=false;
@@ -194,7 +203,7 @@ function hostShown(){$('jHost').src=P[0].url;$('jHostN').textContent=P[0].name;$
 function hello(){nsend({t:'hello',name:P[1].name,url:P[1].url})}
 function doJoin(){audio();const n=$('gName').value.trim();if(!n){$('gName').focus();$('gName').placeholder='Type your name first';return}
   P[1].name=n;setFace(1,myFace||defaultFace(1));joined=true;localStorage.setItem('fb-joined',net.room);saveMe();
-  $('joinForm').hidden=true;$('joinT').textContent='';$('joinS').textContent='Joining…';hello()}
+  $('joinForm').hidden=true;$('joinT').textContent='';$('joinS').textContent='Joining…';hello();setTimeout(()=>{if(!S&&$('join').classList.contains('on'))$('joinS').innerHTML=`Still waiting for ${esc(P[0].name)}’s phone…<br><small style="font-weight:400;color:var(--dim)">Ask them to open Duo Arena and keep it on screen.</small>`},6000)}
 $('bJoin').onclick=doJoin;
 $('bJoinX').onclick=()=>{history.replaceState(null,'',location.pathname+location.search);if(net&&net.cl)net.cl.end(true);net=null;role='none';joined=false;localStorage.removeItem('fb-joined');show('home');homeResume()};
 
@@ -203,4 +212,4 @@ addEventListener('DOMContentLoaded',()=>{loadMe();
   if(h.get('r')&&h.get('k')){role='guest';meIdx=1;show('join');
     try{netStart(h.get('r'),unUrl(h.get('k')))}catch(e){netFail()}
     setTimeout(()=>{if($('join').classList.contains('on')&&$('joinForm').hidden&&!joined)$('joinT').textContent='Could not find this invite. It may have expired (links last 2 days), or the internet is slow.'},12000)}
-  else homeResume()});
+  else{homeResume();try{const h=JSON.parse(localStorage.getItem('fb-host')||'null');if(h&&h.on&&Date.now()-h.at<172800e3&&myName())setTimeout(()=>{if(role==='none')openLobby(h.room,unUrl(h.k),h.k)},500)}catch(e){}}});

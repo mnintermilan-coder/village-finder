@@ -85,6 +85,7 @@ canvas.gc{width:100%;display:block;border-radius:14px;background:#0b1426;touch-a
 .k.sup.ready{background:linear-gradient(180deg,#ffb347,#e0621a);animation:gl .8s infinite alternate}
 @keyframes gl{to{box-shadow:0 0 18px #ffb347}}
 .k.jump{grid-column:1/3}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 14px);z-index:50;background:#2a2410;border:1px solid var(--gold);color:#fff;border-radius:14px;padding:12px 14px;font-size:15px;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.6)}
 #quit{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 52px);z-index:5;background:rgba(0,0,0,.5);border:1px solid var(--line);color:#fff;border-radius:10px;padding:4px 10px;font-size:12px;opacity:.85}
 .win{width:130px;height:130px;border-radius:50%;object-fit:cover;border:5px solid var(--gold);display:block;margin:8px auto}
 </style>
@@ -118,7 +119,7 @@ canvas.gc{width:100%;display:block;border-radius:14px;background:#0b1426;touch-a
   <button class="btn org" id="bWa">Send on WhatsApp</button>
   <button class="btn ghost" id="bShareL">Share the link another way</button>
   <p id="lobS" class="c" style="color:#fff;font-weight:700;margin-top:16px">Connecting…</p>
-  <p class="small c">Keep this screen open. The link works for 2 days.</p>
+  <p class="note c" style="color:#fff">⚠️ After sending, <b>come back to this screen</b> and keep it open. Your phone runs the game, so if it is locked or in another app, your partner’s buttons can’t work.</p><p class="small c">The link works for 2 days.</p>
   <button class="btn ghost" id="bLobX">Back</button>
 </section>
 
@@ -162,6 +163,7 @@ canvas.gc{width:100%;display:block;border-radius:14px;background:#0b1426;touch-a
   </div>
 </section>
 
+<div id="toast" hidden></div>
 <input type="file" id="fCam" accept="image/*" capture="user" hidden>
 <input type="file" id="fGal" accept="image/*" hidden>
 
