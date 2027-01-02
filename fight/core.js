@@ -10,13 +10,19 @@ const COL=['#3d7bff','#ff8a3d'];
 
 /* ---------- sound ---------- */
 let ac=null;
-function audio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
+function audio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  if(!audio.sp&&window.speechSynthesis){audio.sp=1;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}}
 function noise(dur,f0,f1,vol,at){if(!ac)return;const t=at||ac.currentTime,n=Math.max(1,ac.sampleRate*dur|0),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
   const s=ac.createBufferSource();s.buffer=b;const fl=ac.createBiquadFilter();fl.type=f1>f0?'highpass':'lowpass';fl.frequency.setValueAtTime(f0,t);fl.frequency.exponentialRampToValueAtTime(f1,t+dur);
   const gn=ac.createGain();gn.gain.value=vol;s.connect(fl).connect(gn).connect(ac.destination);s.start(t)}
 function tone(f0,f1,dur,vol,type,at){if(!ac)return;const t=at||ac.currentTime,o=ac.createOscillator(),gn=ac.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);
   gn.gain.setValueAtTime(vol,t);gn.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(gn).connect(ac.destination);o.start(t);o.stop(t+dur+.02)}
-const SFX={whoosh:()=>noise(.15,3000,600,.15),hit:()=>{noise(.12,2500,300,.5);tone(180,60,.15,.5)},big:()=>{noise(.25,3000,200,.7);tone(140,40,.3,.7)},
+const SFX={whoosh:()=>noise(.13,4000,700,.13),
+  hit:()=>{noise(.09,3000,400,.55);tone(120,45,.14,.7);tone(900,300,.03,.25,'square')},
+  hit2:()=>{noise(.13,2600,250,.7);tone(100,35,.2,.9);tone(700,200,.04,.3,'square')},
+  big:()=>{noise(.3,3200,150,.9);tone(85,28,.38,1);tone(500,120,.08,.4,'sawtooth');setTimeout(()=>noise(.25,900,200,.3),60)},
+  thud:()=>{tone(70,25,.3,1);noise(.2,600,100,.5)},power:()=>{tone(200,900,.45,.25,'sawtooth');noise(.45,500,4000,.2)},
+  fire:()=>{noise(.5,300,3000,.45);tone(300,90,.5,.35,'sawtooth')},crowd:()=>{noise(1.8,1200,500,.35);setTimeout(()=>noise(1.4,1500,700,.3),400)},
   block:()=>tone(900,700,.08,.2,'square'),ko:()=>{tone(120,30,.8,.8);setTimeout(()=>tone(880,870,.9,.25,'triangle'),200)},bell:()=>tone(1200,1190,.6,.25,'triangle'),
   cheer:()=>noise(.7,1800,900,.25),ding:()=>{tone(880,880,.15,.25,'triangle');setTimeout(()=>tone(1320,1320,.25,.25,'triangle'),110)},
   coin:()=>{tone(1400,1400,.08,.2,'square');setTimeout(()=>tone(2100,2100,.2,.2,'square'),80)},buzz:()=>tone(160,120,.35,.3,'sawtooth'),
