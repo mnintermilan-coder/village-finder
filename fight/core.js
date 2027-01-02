@@ -154,7 +154,7 @@ const LIST=[['fight','⚔️','Fight','3D brawl with your faces, best of 3',1],[
 function fillTop(){for(const p of ['h','p'])for(const i of [0,1]){const a=$(p+'A'+i);if(P[i].url&&a.src!==P[i].url)a.src=P[i].url;$(p+'N'+i).textContent=(P[i].name||'Player')+(i===ME()&&role!=='solo'?' (you)':'')}
   $('hSc').innerHTML=`${S.score[0]} – ${S.score[1]}<br><small style="font-size:11px;color:var(--dim);font-weight:600">wins</small>`}
 function renderHub(){
-  $('modes').innerHTML=LIST.map(([m,e,t,d,big])=>`<button class="card${big?' big':''}" ${A({t:'go',m})}><div class="e">${e}</div><b>${t}</b><span>${d}</span></button>`).join('');
+  $('modes').innerHTML=LIST.filter(x=>x[0]==='fight').map(([m,e,t,d,big])=>`<button class="card${big?' big':''}" ${A({t:'go',m})}><div class="e">${e}</div><b>${t}</b><span>${d}</span></button>`).join('');
   $('hubNote').textContent=role==='solo'?'Playing against the computer':'Either of you can choose. Both phones follow.';
   $('lvlBox').hidden=role!=='solo';
   $('lvl').innerHTML=['Easy','Normal','Tough'].map((n,i)=>`<button class="chip${S.lvl===i?' on':''}" ${A({t:'lvl',l:i})}>${n}</button>`).join('')}
@@ -189,7 +189,7 @@ $('bInvite').onclick=async()=>{audio();if(!myName()){$('myName').focus();$('myNa
   localStorage.setItem('fb-host',JSON.stringify({room,k:kS,at:Date.now(),on:1}));openLobby(room,key,kS)};
 function openLobby(room,key,kS){role='host';meIdx=0;P[0].name=myName()||'Player';setFace(0,myFace||defaultFace(0));P[1]={name:'',c:null,url:'',skin:'#c98d66',hair:'#1c140e'};
   S=newRoom();$('lMe').src=P[0].url;
-  const L=location.origin+location.pathname+(location.search||'')+'#r='+room+'&k='+kS,msg=`${P[0].name} invited you to Duo Arena: fight, date night, cook-off and more, with our own faces! 💑 Open this: ${L}`;
+  const L=location.origin+location.pathname+(location.search||'')+'#r='+room+'&k='+kS,msg=`${P[0].name} challenged you to a fight in Duo Arena, with our own faces! 👊 Open this: ${L}`;
   $('bWa').onclick=()=>location.href='https://wa.me/?text='+encodeURIComponent(msg);
   $('bShareL').onclick=()=>{if(navigator.share)navigator.share({text:msg}).catch(()=>{});else{navigator.clipboard&&navigator.clipboard.writeText(L);alert('Link copied')}};
   show('lobby');$('lobS').textContent='Connecting…';netStart(room,key)}
